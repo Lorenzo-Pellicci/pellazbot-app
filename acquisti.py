@@ -204,7 +204,7 @@ def _invia(canale: str, prepara) -> bool:
         except urllib.error.HTTPError as e:
             errore = f"errore {e.code}"
             if e.code in (400, 401, 403, 404):  # collegamento sbagliato o cancellato: inutile insistere
-                errore += ", ricollega il canale da «Notifiche»"
+                errore += ", ricollega il canale da «Impostazioni»"
                 break
             if e.code == 429:
                 try:
@@ -223,7 +223,7 @@ def telegram(msg: str) -> bool:
     try:
         dove = bersaglio_telegram()
     except (OSError, ValueError, KeyError):
-        registra("Notifica Telegram non inviata: collegamento non leggibile, rifallo da «Notifiche».")
+        registra("Notifica Telegram non inviata: collegamento non leggibile, rifallo da «Impostazioni».")
         return False
     if not dove:
         return False
@@ -237,7 +237,7 @@ def discord(msg: str) -> bool:
         d = json.loads(leggi_segreto("discord.bin"))
         url = f"{DISCORD}/api/webhooks/{d['id']}/{d['token']}"
     except (OSError, ValueError, KeyError):
-        registra("Notifica Discord non inviata: collegamento non leggibile, rifallo da «Notifiche».")
+        registra("Notifica Discord non inviata: collegamento non leggibile, rifallo da «Impostazioni».")
         return False
     return _invia("Discord", lambda: (url, {"content": msg[:1900], "allowed_mentions": {"parse": []}}, {"User-Agent": AGENTE_DISCORD}))
 
@@ -1110,7 +1110,7 @@ def compra(page, conf: dict, p: dict, reale: bool, visibile: bool = False) -> st
             if time.time() > bloccata + ATTESA_BLOCCATA:
                 msg = (f"Ho inviato l'ordine da {euro(tot)}, ma la pagina di verifica della banca è bloccata e non vedo la conferma. "
                        "L'ordine può essere passato lo stesso: controlla «I miei ordini». Non riprovo da solo."
-                       + ("" if visibile else " Per le prossime volte prova «Mostra la finestra durante gli acquisti», in Limiti."))
+                       + ("" if visibile else " Per le prossime volte prova «Mostra la finestra durante gli acquisti», in Impostazioni."))
                 notifica(f"⚠️ PELLAZBOT\n{p['nome']}\n{msg}\n{indirizzo(p['asin'])}")
                 return chiudi("da_verificare", "da_verificare", msg)
         else:
@@ -1121,7 +1121,7 @@ def compra(page, conf: dict, p: dict, reale: bool, visibile: bool = False) -> st
             notifica(f"🏦 PELLAZBOT\n{p['nome']}\nLa banca chiede di approvare il pagamento di {euro(tot)}. "
                      + (f"Completa nella finestra aperta sul PC, entro {ATTESA_CONFERMA // 60} minuti." if visibile else
                         f"Se ti arriva la richiesta nell'app della banca, approvala entro {ATTESA_CONFERMA // 60} minuti. Se invece vuole un codice, "
-                        "attiva «Mostra la finestra durante gli acquisti», in Limiti."))
+                        "attiva «Mostra la finestra durante gli acquisti», in Impostazioni."))
         if not avvisato and not dalla_banca and time.time() > inizio + AVVISO_DOPO:
             avvisato = True
             registra("Ordine inviato, conferma non ancora vista.")
@@ -1153,7 +1153,7 @@ def controlla(ctx, page, conf: dict, p: dict, modo: str, visibile: bool = False)
     if modo != "prova" and pag["ospite"]:
         motivo = f"non sei collegato ad {sito(p['asin'])}"
         VISTO[p["asin"]] = {"ora": time.time(), "motivo": motivo, "prezzo": prezzo(pag["prezzo"]), "vendibile": pag["compra"], "ok": False, "scritto": time.time()}
-        avvisa(f"Non risulti collegato ad {sito(p['asin'])}: fai prima «Accedi ad Amazon»." + (" Intanto continuo con gli altri paesi." if paese(p["asin"]) and modo == "reale" else ""))
+        avvisa(f"Non risulti collegato ad {sito(p['asin'])}: accedi da «Impostazioni»." + (" Intanto continuo con gli altri paesi." if paese(p["asin"]) and modo == "reale" else ""))
         return page, "ospite"
     with SERRATURA:
         if fissa_massimo(p, pag):
@@ -1710,26 +1710,20 @@ def chiedi_euro(domanda: str, vuoto: float | None = None) -> float:
             print(f"  {e}")
 
 
-def paesi_usati(conf: dict) -> list[str]:
-    """I paesi, oltre all'Italia, di prodotti e liste: ognuno chiede il proprio accesso."""
-    return sorted({paese(x) for x in [p["asin"] for p in conf["prodotti"]] + [e["id"] for e in conf.get("elenchi", [])]} - {""})
-
-
-def finestra_accesso(finito) -> None:
-    """Apre Amazon in una finestra visibile, una scheda per ogni paese che usi, finché `finito()` è vero o la chiudi tu."""
+def finestra_accesso(finito, x: str = "") -> None:
+    """Apre Amazon in una finestra visibile, sul sito del paese scelto, finché `finito()` è vero o la chiudi tu."""
     STATO["fase"] = "password"
     try:
         with sync_playwright() as pw:
             ctx = apri_browser(pw, headless=False)
             try:
                 page = ctx.pages[0] if ctx.pages else ctx.new_page()
-                page.goto(BASE)
-                for x in paesi_usati(leggi()):
-                    try:
-                        ctx.new_page().goto(SITI[x])
-                    except PWError:  # un sito che non risponde non deve impedire gli altri accessi
-                        registra(f"{sito('.' + x)} non si è aperto: ricarica la sua scheda.")
-                page.bring_to_front()
+                try:
+                    page.goto(SITI.get(x, BASE))
+                except PWError:
+                    if not ctx.pages:
+                        raise
+                    registra(f"{sito('.' + x)} non si è aperto: ricarica la pagina.")
                 visti: dict = {}
                 while ctx.pages and not finito():
                     ctx.pages[0].wait_for_timeout(400)

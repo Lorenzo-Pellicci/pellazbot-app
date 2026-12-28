@@ -45,7 +45,10 @@ h1{margin:0;font:600 19px/1 var(--cifre);letter-spacing:.045em;display:flex;alig
 #frase b{display:inline-block;font-weight:600;color:#fff;background:var(--m);border-radius:4px;padding:3px 10px;margin-right:10px}
 #frase b.fermo{background:rgb(255 255 255/.14)}
 header button{background:transparent;border-color:transparent;color:#d3dfe4;font-weight:500;padding-inline:11px}
-header #conto{gap:2px}
+header .icona{color:#d3dfe4;width:40px;height:40px;padding:0} header .icona svg{width:22px;height:22px}
+#d-impostazioni{width:min(600px,94vw);padding-top:0} #d-impostazioni>.testa{position:sticky;top:0;z-index:1;display:flex;align-items:center;justify-content:space-between;background:var(--fondo);padding:18px 0 14px}
+#d-impostazioni section{display:grid;gap:10px;border-top:1px solid var(--linea);padding:18px 0} #d-impostazioni section>p{margin:0} #d-impostazioni h3{margin:0;font-size:16px;font-weight:650} h3 small{color:var(--fioco);font-size:13.5px;font-weight:500;margin-left:6px} #d-impostazioni .sbaglio:empty{display:none}
+#di-paesi{list-style:none;margin:0;padding:0} #di-paesi li,.voce{display:flex;align-items:center;gap:12px;min-height:46px} #di-paesi li+li{border-top:1px solid var(--linea)} #di-paesi b{font-weight:600} #di-paesi small{flex:1;color:var(--fioco);font-size:13.5px} #di-paesi small.attento{color:var(--attento);font-weight:600} .voce span{flex:1}
 header button:hover:not(:disabled){background:rgb(255 255 255/.11);border-color:transparent;color:#fff}
 header :focus-visible{outline-color:#fff}
 
@@ -154,15 +157,16 @@ form{display:flex;flex-direction:column;gap:13px}
 #spento{position:fixed;inset:0;background:var(--testata);color:#fff;display:grid;place-items:center;text-align:center;z-index:10;padding:20px}
 #spento h2{font:600 32px/1.15 var(--cifre)} #spento p{margin:10px auto 0;font-size:16px;max-width:52ch;color:#d3dfe4}
 
-nav,#b-ferma,#conto h2,#conto p,.breve{display:none} header #conto{display:flex}
+nav,#b-ferma,.breve{display:none}
 @media (max-width:1240px){header{gap:14px;padding-inline:16px} header button{padding:7px 9px;font-size:13.5px} main{grid-template-columns:284px minmax(0,1fr);grid-template-rows:minmax(0,1fr) 190px} #guida{grid-row:1/3} #diario{border-left:0;border-top:1px solid var(--linea);padding-top:8px}}
 /* telefono: tre schede, stato e Ferma sempre in alto */
 @media (max-width:900px){
   html,body{height:auto} body{display:block;overflow:visible;min-height:100dvh;padding-bottom:calc(64px + env(safe-area-inset-bottom));font-size:15px;-webkit-tap-highlight-color:transparent}
   button{min-height:44px;touch-action:manipulation} input,select,textarea{font-size:16px!important}
-  header{position:sticky;top:0;z-index:4;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;padding:calc(11px + env(safe-area-inset-top)) 16px 11px;transition:background .35s}
+  header{position:sticky;top:0;z-index:4;display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:4px 8px;padding:calc(11px + env(safe-area-inset-top)) 16px 11px;transition:background .35s}
   h1{font-size:18px} h1 svg{width:22px;height:22px;stroke:currentColor} #frase{grid-column:1;font-size:14px;line-height:1.3;white-space:normal;color:#fff} #frase b,#frase b.fermo{background:none;padding:0;margin-right:7px}
   #b-ferma{display:block;grid-column:2;grid-row:1/3;align-self:center;padding:8px 18px;font-size:16px;font-weight:600;background:rgb(0 0 0/.3);border-color:rgb(255 255 255/.4);color:#fff}
+  header .icona{grid-column:3;grid-row:1/3;align-self:center;width:44px;height:44px;color:#fff}
   #b-ferma:hover:not(:disabled){background:rgb(0 0 0/.42)}
   body:not([data-modo=""]) header{background:var(--m)}
   main{display:block} main>section{display:none!important}
@@ -184,7 +188,7 @@ nav,#b-ferma,#conto h2,#conto p,.breve{display:none} header #conto{display:flex}
   .icona{width:44px;height:44px}
   #guida{overflow:visible;border:0;background:var(--fondo)} #comando{padding:12px 16px 18px} #radar{height:200px} #modi label{padding-block:11px} #spiega{min-height:0;font-size:14px} #ritmo select{min-height:44px} #via{min-height:52px;font-size:17px} body:not([data-modo=""]) #via{display:none}
   .riquadro{padding:16px}
-  #guida #conto{display:flex;flex-direction:column;gap:10px;padding:16px;border-top:1px solid var(--linea)} #conto :is(h2,p){display:block} #conto p{margin:0;color:var(--fioco);font-size:14px} #conto button{text-align:left}
+  #d-impostazioni{width:100%;padding-top:0} #di-paesi li{min-height:56px}
   dialog{width:100%;max-width:none;margin:auto 0 0;max-height:92dvh;border-radius:14px 14px 0 0;padding:22px 16px calc(16px + env(safe-area-inset-bottom));overscroll-behavior:contain} .fondo button{flex:1 1 auto;min-height:48px}
   #avvisi{left:12px;right:12px;width:auto;bottom:calc(76px + env(safe-area-inset-bottom))}
 }
@@ -197,13 +201,7 @@ nav,#b-ferma,#conto h2,#conto p,.breve{display:none} header #conto{display:flex}
   <h1><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h11l7 7-7 7H3zM14.500 12h.01"/></svg>PELLAZBOT</h1>
   <div id="frase" role="status">Collegamento…</div>
   <button id="b-ferma" hidden>Ferma</button>
-  <div id="conto">
-    <h2>Impostazioni</h2>
-    <button id="b-accedi">Accedi ad Amazon</button>
-    <button id="b-auto">Accesso automatico: spento</button>
-    <button id="b-notifiche">Notifiche</button>
-    <p id="dal-pc" hidden>L'accesso ad Amazon, la password e i collegamenti a Telegram, Discord e Keepa si impostano dal PC.</p>
-  </div>
+  <button id="b-impostazioni" class="icona" title="Impostazioni" aria-label="Impostazioni"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.200"/><path d="M19.400 15a1.650 1.650 0 0 0 .33 1.820l.06.06a2 2 0 1 1-2.830 2.830l-.06-.06a1.650 1.650 0 0 0-2.800 1.170V21a2 2 0 1 1-4 0v-.09a1.650 1.650 0 0 0-2.900-1.090l-.06.06a2 2 0 1 1-2.830-2.830l.06-.06a1.650 1.650 0 0 0-1.170-2.800H3a2 2 0 1 1 0-4h.09a1.650 1.650 0 0 0 1.090-2.900l-.06-.06a2 2 0 1 1 2.830-2.830l.06.06a1.650 1.650 0 0 0 2.800-1.170V3a2 2 0 1 1 4 0v.09a1.650 1.650 0 0 0 2.800 1.170l.06-.06a2 2 0 1 1 2.830 2.830l-.06.06a1.650 1.650 0 0 0 1.170 2.800H21a2 2 0 1 1 0 4h-.09a1.650 1.650 0 0 0-1.510 1z"/></svg></button>
 </header>
 
 <main>
@@ -296,7 +294,6 @@ nav,#b-ferma,#conto h2,#conto p,.breve{display:none} header #conto{display:flex}
   <label class="campo">Spesa massima totale, €<input name="spesa" inputmode="decimal" autocomplete="off"></label>
   <label class="campo">Secondi tra un controllo e l'altro (da 30 a 86400)<input name="intervallo" inputmode="numeric" autocomplete="off"></label>
   <p>Sotto i 60 secondi Amazon può chiedere più spesso un CAPTCHA.</p>
-  <label class="spunta"><input type="checkbox" name="finestra"><span>Mostra la finestra durante gli acquisti. Serve se la banca vuole un'approvazione: ogni acquisto parte qualche secondo più tardi.</span></label>
   <p class="sbaglio" role="alert"></p>
   <div class="fondo"><button type="button" data-chiudi>Annulla</button><button class="pieno">Salva</button></div>
 </form></dialog>
@@ -309,22 +306,29 @@ nav,#b-ferma,#conto h2,#conto p,.breve{display:none} header #conto{display:flex}
 
 <dialog id="d-accesso"><form method="dialog">
   <h2>Accedi nella finestra di Amazon</h2>
-  <p id="da-paesi" hidden></p>
   <p>Scrivi la password solo lì e spunta «Resta connesso». Controlla anche che indirizzo e pagamento predefiniti siano giusti, che 1-Click sia disattivato e che il carrello sia vuoto.</p>
   <p class="sbaglio" role="alert"></p>
   <div class="fondo"><button class="pieno">Ho finito</button></div>
 </form></dialog>
 
-<dialog id="d-auto"><form method="dialog">
-  <h2>Accesso automatico</h2>
-  <p>Amazon richiede la password alla cassa se l'ultima volta è passato troppo tempo. Se la salvi qui, PELLAZBOT la scrive da solo e può comprare anche quando non sei al PC.</p>
-  <p>Resta cifrata da Windows su questo PC. Chi usa il tuo utente di Windows può però far partire acquisti. CAPTCHA e codici via SMS restano a te.</p>
-  <p class="sbaglio" role="alert"></p>
-  <div class="fondo"><button type="button" id="da-dimentica">Dimentica password</button><button type="button" data-chiudi>Chiudi</button><button class="pieno" id="da-salva">Salva password</button></div>
-</form></dialog>
+<dialog id="d-impostazioni" aria-labelledby="di-titolo">
+  <div class="testa"><h2 id="di-titolo">Impostazioni</h2><button type="button" data-chiudi>Chiudi</button></div>
+  <p id="dal-pc" hidden>Gli accessi ad Amazon, la password e i collegamenti a Telegram, Discord e Keepa si impostano dal PC.</p>
 
-<dialog id="d-notifiche"><form method="dialog">
-  <h2>Notifiche</h2>
+  <section id="di-account"><h3>Account Amazon</h3>
+    <p>Ogni paese vuole il suo accesso. Accedi solo a quelli che usi.</p>
+    <ul id="di-paesi"></ul>
+    <p class="sbaglio" role="alert"></p>
+  </section>
+
+  <section id="di-auto"><h3>Accesso automatico <small id="da-stato"></small></h3>
+    <p>Amazon richiede la password alla cassa se l'ultima volta è passato troppo tempo. Se la salvi, PELLAZBOT la scrive da solo anche quando non sei al PC.</p>
+    <p>Resta cifrata da Windows su questo PC, ma chi usa il tuo utente può far partire acquisti. CAPTCHA e codici via SMS restano a te.</p>
+    <p class="sbaglio" role="alert"></p>
+    <div class="fondo"><button type="button" id="da-dimentica">Dimentica password</button><button type="button" id="da-salva">Salva password</button></div>
+  </section>
+
+  <section id="di-notifiche"><h3>Notifiche</h3>
   <p>Ti scrivo appena un ordine è confermato o rifiutato, o quando Amazon chiede la password.</p>
   <div class="canale"><input type="checkbox" id="dn-telegram-si" aria-label="Notifiche su Telegram"><b>Telegram</b><small id="dn-telegram-nome"></small><button type="button" id="dn-telegram"></button>
     <p>Su Telegram apri @BotFather, scrivi /newbot e copia il token.</p></div>
@@ -332,8 +336,15 @@ nav,#b-ferma,#conto h2,#conto p,.breve{display:none} header #conto{display:flex}
   <div class="canale"><input type="checkbox" id="dn-discord-si" aria-label="Notifiche su Discord"><b>Discord</b><small id="dn-discord-nome"></small><button type="button" id="dn-discord"></button>
     <p>Nel tuo server: Modifica canale, Integrazioni, Webhook, Nuovo webhook, Copia URL.</p></div>
   <p class="sbaglio" role="alert"></p>
-  <div class="fondo"><button type="button" data-chiudi>Chiudi</button><button class="pieno" id="dn-prova">Invia una prova</button></div>
-</form></dialog>
+  <div class="fondo"><button type="button" id="dn-prova">Invia una prova</button></div>
+  </section>
+
+  <section id="di-acquisti"><h3>Acquisti</h3>
+    <div class="voce"><span id="di-limiti"></span><button type="button" id="di-modifica">Modifica</button></div>
+    <label class="spunta"><input type="checkbox" id="di-finestra"><span>Mostra la finestra durante gli acquisti. Serve se la banca vuole un'approvazione: ogni acquisto parte qualche secondo più tardi.</span></label>
+    <p class="sbaglio" role="alert"></p>
+  </section>
+</dialog>
 
 <dialog id="d-keepa"><form method="dialog">
   <h2>Cali di prezzo</h2>
@@ -523,9 +534,29 @@ $('#ogni').onchange = ev => {
   else prova(async () => { try { await manda('impostazioni', {intervallo: v}); } finally { sel.dataset.v = ''; ritmo(); } });
 };
 
+/* ---------- impostazioni ---------- */
+const PAESI = [['', 'Italia'], ['de', 'Germania'], ['fr', 'Francia'], ['es', 'Spagna'], ['nl', 'Olanda'], ['uk', 'Regno Unito']];
+const errore = (dove, testo) => $(dove + ' .sbaglio').textContent = testo;
+$('#di-paesi').append(...PAESI.map(([x, nome]) => {
+  const li = el('li'), b = el('button', '', 'Accedi'); b.type = 'button'; b.setAttribute('aria-label', 'Accedi ad Amazon.' + dominio(x));
+  b.onclick = async () => { errore('#di-account', ''); try { await manda('accedi', {paese: x}); } catch (e) { errore('#di-account', e.message); } };
+  li.append(el('b', '', 'Amazon.' + dominio(x)), el('small'), b); li.dataset.nome = nome; return li;
+}));
+function impostazioni() {
+  const usati = new Set([...S.prodotti.map(p => paese(p.asin)), ...S.elenchi.map(e => paese(e.id))]);
+  PAESI.forEach(([x, nome], i) => { const li = $('#di-paesi').children[i], s = li.children[1], via = (S.scollegati || []).includes(x);
+    s.textContent = via ? 'Non collegato: accedi' : nome + (usati.has(x) ? ', in uso' : ''); s.className = via ? 'attento' : '';
+    li.lastChild.disabled = !!S.modo; li.lastChild.title = S.modo ? 'Prima ferma PELLAZBOT' : ''; });
+  $('#di-account').hidden = $('#di-auto').hidden = remoto; $('#dal-pc').hidden = !remoto;
+  $('#da-stato').textContent = S.automatico ? 'acceso' : 'spento'; $('#da-dimentica').hidden = !S.automatico; $('#da-salva').textContent = S.automatico ? 'Cambia password' : 'Salva password';
+  $('#di-limiti').textContent = `Spesa massima ${euro(S.spesa_massima)}, un controllo ogni ${S.intervallo} secondi.`;
+  if (!$('#di-finestra').disabled) $('#di-finestra').checked = S.finestra;
+  canali();
+}
+
 function canali() {
-  const N = S.notifiche, ok = n => N[n].proprio || N[n].jarvis, attivi = [['telegram', 'Telegram'], ['discord', 'Discord']].filter(([n]) => N[n].acceso && ok(n)).map(x => x[1]);
-  $('#b-notifiche').textContent = 'Notifiche: ' + (attivi.join(' e ') || 'nessuna');
+  const N = S.notifiche, ok = n => N[n].proprio || N[n].jarvis, attivi = ['telegram', 'discord'].some(n => N[n].acceso && ok(n));
+  $('#dn-prova').disabled = !attivi;
   for (const n of ['telegram', 'discord']) {
     $('#dn-' + n).textContent = N[n].proprio ? 'Scollega' : N[n].jarvis ? 'Usa un altro bot' : 'Collega';
     $('#dn-' + n + '-nome').textContent = N[n].proprio ? N[n].nome || 'Collegato' : N[n].jarvis ? 'Bot di Jarvis' : 'Non collegato';
@@ -591,17 +622,12 @@ function disegna() {
   $('#togli').hidden = !fermo || !scelti.size;
   via.textContent = fermo ? !scelti.size ? 'Avvia' : scelti.size === 1 ? 'Avvia quello scelto' : `Avvia i ${scelti.size} scelti` : S.fermando ? 'Mi fermo…' : 'Ferma';
   via.disabled = S.fermando || S.modo === 'accesso'; $('#comandi').dataset.scelto = scelto;
-  $('#b-accedi').disabled = !fermo; $('#b-accedi').hidden = $('#b-auto').hidden = remoto; $('#dal-pc').hidden = !remoto;
   $('#b-ferma').hidden = fermo || S.modo === 'accesso'; $('#b-ferma').disabled = S.fermando; $('#b-ferma').textContent = S.fermando ? 'Mi fermo…' : 'Ferma';
   $('meta[name=theme-color]').content = getComputedStyle($('header')).backgroundColor;
-  $('#b-auto').textContent = 'Accesso automatico: ' + (S.automatico ? 'acceso' : 'spento');
-  $('#da-dimentica').hidden = !S.automatico; $('#da-salva').textContent = S.automatico ? 'Cambia password' : 'Salva password';
   $('#speso').textContent = euro(S.speso); $('#su').textContent = 'su ' + euro(S.spesa_massima);
   $('#barra').style.width = (S.spesa_massima ? Math.min(100, S.speso / S.spesa_massima * 100) : 0) + '%';
-  ritmo(); caccia(); canali(); elenchi(); lista();
+  ritmo(); caccia(); impostazioni(); elenchi(); lista();
   const acc = $('#d-accesso');
-  const altri = [...new Set([...S.prodotti.map(p => paese(p.asin)), ...S.elenchi.map(e => paese(e.id))].filter(Boolean))];
-  $('#da-paesi').hidden = !altri.length; $('#da-paesi').textContent = `Ho aperto una scheda per ogni paese che usi: accedi in tutte (Amazon.it, ${altri.map(x => '.' + dominio(x)).join(', ')}).`;
   if (S.modo === 'accesso' && !acc.open) acc.showModal(); else if (S.modo !== 'accesso' && acc.open) acc.close();
 }
 
@@ -692,22 +718,23 @@ function chiedi({titolo, testo, ok, fai}) {
 document.querySelectorAll('#modi input').forEach(i => i.onchange = () => S && disegna());
 for (const i of ['#cerca', '#mostra', '#ordina']) $(i).oninput = () => S && lista();
 $('#b-aggiungi').onclick = () => S && apriProdotto();
-$('#b-accedi').onclick = () => prova(() => manda('accedi'));
-$('#b-notifiche').onclick = () => { if (!S) return; $('#d-notifiche .sbaglio').textContent = ''; canali(); $('#d-notifiche').showModal(); };
-$('#d-notifiche').addEventListener('close', () => { if (S.notifiche.abbina.codice) prova(() => manda('notifiche', {azione: 'annulla'})); });
-async function canale(b, dati, dire) { const err = $('#d-notifiche .sbaglio'); b.disabled = true; err.textContent = dire || '';
+$('#b-impostazioni').onclick = () => { if (!S) return; document.querySelectorAll('#d-impostazioni .sbaglio').forEach(x => x.textContent = ''); impostazioni(); $('#d-impostazioni').showModal(); };
+$('#d-impostazioni').addEventListener('close', () => { if (S.notifiche.abbina.codice) prova(() => manda('notifiche', {azione: 'annulla'})); });
+async function canale(b, dati, dire) { const err = $('#di-notifiche .sbaglio'); b.disabled = true; err.textContent = dire || '';
   try { await manda('notifiche', dati); err.textContent = ''; return true; } catch (x) { err.textContent = x.message; } finally { b.disabled = false; canali(); } }
 for (const n of ['telegram', 'discord']) {
   $('#dn-' + n).onclick = ev => { const via = S.notifiche[n].proprio; canale(ev.currentTarget, {azione: via ? 'scollega' : 'collega', canale: n}, via ? '' : 'Incolla nella finestra di Windows che si apre.'); };
   $('#dn-' + n + '-si').onchange = ev => canale(ev.currentTarget, {azione: 'accendi', canale: n, valore: ev.currentTarget.checked});
 }
-$('#d-notifiche form').onsubmit = async e => { e.preventDefault(); if (await canale($('#dn-prova'), {azione: 'prova'}, 'Invio…')) $('#d-notifiche .sbaglio').textContent = 'Inviata: controlla i canali accesi.'; };
-function limiti(perche) { apri('#d-limiti', {spesa: cifra(S.spesa_massima), intervallo: S.intervallo, finestra: S.finestra}, (d, f) => manda('impostazioni', {...d, finestra: f.elements.finestra.checked})); if (perche) $('#d-limiti .sbaglio').textContent = perche; }
+$('#dn-prova').onclick = async () => { if (await canale($('#dn-prova'), {azione: 'prova'}, 'Invio…')) errore('#di-notifiche', 'Inviata: controlla i canali accesi.'); };
+function limiti(perche) { apri('#d-limiti', {spesa: cifra(S.spesa_massima), intervallo: S.intervallo}, d => manda('impostazioni', d)); if (perche) $('#d-limiti .sbaglio').textContent = perche; }
 $('#b-limiti').onclick = () => S && limiti();
-$('#b-auto').onclick = () => { $('#d-auto .sbaglio').textContent = ''; $('#d-auto').showModal(); };
-$('#da-dimentica').onclick = () => prova(async () => { await manda('password', {azione: 'dimentica'}); $('#d-auto').close(); });
-$('#d-auto form').onsubmit = async e => { e.preventDefault(); const b = $('#da-salva'), err = $('#d-auto .sbaglio'); b.disabled = true; err.textContent = 'Scrivila nella finestra di Windows che si apre.';
-  try { await manda('password', {azione: 'salva'}); err.textContent = ''; if (S.automatico) $('#d-auto').close(); } catch (x) { err.textContent = x.message; } b.disabled = false; };
+$('#di-modifica').onclick = () => limiti();
+$('#di-finestra').onchange = async ev => { const c = ev.currentTarget; c.disabled = true; errore('#di-acquisti', '');
+  try { await manda('impostazioni', {finestra: c.checked}); } catch (x) { errore('#di-acquisti', x.message); } c.disabled = false; c.checked = S.finestra; };
+async function password(b, azione, dire) { b.disabled = true; errore('#di-auto', dire); try { await manda('password', {azione}); errore('#di-auto', ''); } catch (x) { errore('#di-auto', x.message); } b.disabled = false; }
+$('#da-dimentica').onclick = ev => password(ev.currentTarget, 'dimentica', '');
+$('#da-salva').onclick = ev => password(ev.currentTarget, 'salva', 'Scrivila nella finestra di Windows che si apre.');
 $('#b-keepa').onclick = () => { if (!S) return; const k = S.keepa;
   apri('#d-keepa', {sconto: k.sconto, valore_min: cifra(k.valore_min), valore_max: k.valore_max ? cifra(k.valore_max) : '', massimo: cifra(k.massimo), spedizione: cifra(k.spedizione), al_giorno: k.al_giorno, parole: k.parole, escludi: k.escludi, cerca: k.cerca.join('\n'), venditori: k.venditori, simili: k.simili, usa_keepa: k.acceso}, (d, f) => manda('keepa', {...d, usa_keepa: f.elements.usa_keepa.checked})); };
 $('#dk-spegni').onclick = () => prova(async () => { await manda('keepa', {acceso: false}); $('#d-keepa').close(); });
@@ -737,7 +764,7 @@ function vai(pagina) {
 }
 document.querySelectorAll('nav button').forEach(b => b.onclick = () => b.dataset.vai === document.body.dataset.pagina ? scrollTo({top: 0, behavior: 'smooth'}) : vai(b.dataset.vai));
 $('#b-ferma').onclick = () => prova(() => manda('ferma'));
-function adatta() { (stretto.matches ? $('#guida') : $('header')).append($('#conto')); righe.clear(); if (S) disegna(); }
+function adatta() { righe.clear(); if (S) disegna(); }
 stretto.onchange = adatta; adatta();
 
 /* ---------- radar: più vicino al centro = più vicino all'acquisto ---------- */

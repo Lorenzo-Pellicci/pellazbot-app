@@ -84,7 +84,7 @@ def stato(da: int) -> dict:
     with a.SERRATURA:
         conf = a.leggi()
         return {"avvio": AVVIO, "ora": time.time(), **MODO, **a.STATO, "fermando": bool(MODO["modo"]) and a.FERMA.is_set(),
-                "intervallo": max(a.INTERVALLO_MIN, conf["intervallo"]), "spesa_massima": conf["spesa_massima_totale"], "finestra": bool(conf.get("finestra")),
+                "intervallo": max(a.INTERVALLO_MIN, conf["intervallo"]), "spesa_massima": conf["spesa_massima_totale"], "finestra": bool(conf.get("finestra")), "scollegati": sorted(a.SCOLLEGATI),
                 "speso": a.speso(conf), "automatico": a.password_salvata(),
                 "keepa": {**{x: v for x, v in a.conf_keepa().items() if x not in ("visti", "ordini")}, **keepa.STATO,
                           "chiave": a.segreto_salvato("keepa.bin"), "oggi": a.presi_oggi(conf), "ricerche": dict(ricerche.STATO)},
@@ -241,9 +241,14 @@ def impostazioni(d: dict) -> None:
         a.salva(conf)
 
 
-def accedi(_: dict) -> None:
+def accedi(d: dict) -> None:
+    x = str(d.get("paese") or "")
+    if x and x not in a.SITI:
+        raise ValueError("Paese sconosciuto.")
+
     def lavoro():
-        a.finestra_accesso(lambda: ACCESSO_FATTO.is_set() or a.FERMA.is_set())
+        a.finestra_accesso(lambda: ACCESSO_FATTO.is_set() or a.FERMA.is_set(), x)
+        a.SCOLLEGATI.discard(x)
         a.registra("Finestra di Amazon chiusa.")
     esegui("accesso", lavoro)
 

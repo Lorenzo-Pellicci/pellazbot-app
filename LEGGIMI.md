@@ -20,7 +20,7 @@ Se resta acceso a lungo, un avviso dice quando ce n'è una: spegnilo e riaprilo.
 
 `Avvia.cmd` serve solo la prima volta su un PC, o per ricreare l'icona se manca. Avvia Python, senza eseguibili fatti in casa: gli antivirus li bloccano.
 
-1. **Accedi ad Amazon**: la password la scrivi solo nella finestra di Amazon. Controlla indirizzo e pagamento predefiniti,
+1. **Impostazioni** (l'ingranaggio in alto a destra) > **Account Amazon** > **Accedi**: la password la scrivi solo nella finestra di Amazon. Controlla indirizzo e pagamento predefiniti,
    **disattiva 1-Click** e tieni il **carrello vuoto** (alcune pagine si comprano solo passando da lì).
 2. **Aggiungi** uno o più prodotti: incolla i link (fino a 150 insieme) e scegli il prezzo massimo, oppure un calo in percentuale.
    Con il calo, il riferimento è il primo prezzo visto dal venditore scelto; finché non lo conosce, non compra.
@@ -125,7 +125,7 @@ pagamento a [Keepa](https://keepa.com/api): la chiave si scrive in una finestra 
 
 Incolla il link di Amazon.de, .fr, .es, .nl o .co.uk: vale per i prodotti e per le Liste dei desideri. I cali di prezzo cercano solo su Amazon.it.
 
-- **Accesso**: ogni paese vuole il suo. «Accedi ad Amazon» apre una scheda per ogni paese che usi: aggiungi prima un prodotto, poi accedi.
+- **Accesso**: ogni paese vuole il suo. In «Impostazioni» c'è un pulsante «Accedi» per ciascuno: bastano quelli che usi.
   In ognuno controlla indirizzo, pagamento e 1-Click. Se in un paese non sei collegato, si fermano solo i suoi prodotti.
 - **Spedizione e IVA**: verso l'Italia la spedizione spesso si paga e alla cassa l'IVA può cambiare. Il bot ordina solo se il totale resta
   entro prezzo più «spedizione massima»: con 0 di solito si ferma.
@@ -140,7 +140,7 @@ Incolla il link di Amazon.de, .fr, .es, .nl o .co.uk: vale per i prodotti e per 
 ## Se la banca chiede di approvare
 
 Dopo l'ordine la banca può chiedere una verifica: PELLAZBOT ti avvisa e aspetta 5 minuti. Se la richiesta arriva nell'app della banca basta
-approvarla lì. Se vuole un codice, o se la sua pagina risulta bloccata, attiva **Limiti > Mostra la finestra durante gli acquisti**: il bot
+approvarla lì. Se vuole un codice, o se la sua pagina risulta bloccata, attiva **Impostazioni > Mostra la finestra durante gli acquisti**: il bot
 riapre il prodotto in una finestra normale di Edge, compra lì e puoi completare tu. Ogni acquisto parte qualche secondo più tardi.
 
 ## Accesso automatico
@@ -153,7 +153,7 @@ cancella. Se è sbagliata fa un solo tentativo. CAPTCHA e codici restano a te.
 ## Notifiche: Telegram e Discord
 
 Appena l'ordine è confermato, o la banca rifiuta il pagamento, arriva un messaggio sui canali accesi. Se dopo 10 secondi non
-c'è nessuna conferma, arriva comunque un avviso. Si collegano da «Notifiche»; si possono usare anche insieme.
+c'è nessuna conferma, arriva comunque un avviso. Si collegano da «Impostazioni»; si possono usare anche insieme.
 
 - **Telegram**: apri @BotFather, scrivi `/newbot`, copia il token e incollalo nella finestra di Windows. Poi premi Avvia nella
   chat del tuo bot: il codice nel messaggio dimostra che sei tu.
