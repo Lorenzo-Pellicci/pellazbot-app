@@ -1,0 +1,2 @@
+# Windows vuole le sue righe anche nello ZIP di GitHub
+*.cmd -text

@@ -1,0 +1,8 @@
+# dati personali: accesso ad Amazon, password cifrata, prodotti, foto della cassa
+dati/
+# ambiente Python (lo ricrea Avvia.cmd)
+.venv/
+__pycache__/
+*.pyc
+# l'icona del programma (la ricrea Avvia.cmd)
+PELLAZBOT.lnk

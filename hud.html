@@ -1,0 +1,752 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="PELLAZBOT">
+<meta name="theme-color" content="#0c1215">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/icona.png">
+<title>PELLAZBOT</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%2317323c'/><path d='M7 8.500h11l7.500 7.500-7.500 7.500H7z' fill='none' stroke='white' stroke-width='2.4' stroke-linejoin='round'/><circle cx='17.500' cy='16' r='2' fill='white'/></svg>">
+<style>
+:root{
+  --testo:#e4eaed; --fioco:#9babb3; --fondo:#12191d; --piano:#182126; --alto:#243037; --linea:#29353c; --bordo:#46555d;
+  --testata:#0c1215; --azione:#a9cbd6; --pieno:#2a6478;
+  --m-prova:#2d5b8a; --m-cassa:#1b6a62; --m-reale:#9c2a39; --m-accesso:#435560;
+  --t-prova:#8cb6e2; --t-cassa:#71c2b7; --t-reale:#ee939f;
+  --ok:#6cc79c; --ok-piano:#173328; --male:#f2919c; --attento:#dcb266;
+  --ui:"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif; --cifre:Bahnschrift,"DIN Alternate","Segoe UI",system-ui,sans-serif;
+  --m:var(--m-accesso); --vivo:var(--testo);
+  color-scheme:dark; background:var(--fondo);
+}
+body[data-modo=prova]{--m:var(--m-prova);--vivo:var(--t-prova)} body[data-modo=cassa]{--m:var(--m-cassa);--vivo:var(--t-cassa)} body[data-modo=reale]{--m:var(--m-reale);--vivo:var(--t-reale)}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{height:100%;margin:0}
+body{background:var(--fondo);color:var(--testo);font:14px/1.45 var(--ui);font-variant-numeric:tabular-nums;display:grid;grid-template-rows:auto minmax(0,1fr);overflow:hidden}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;background:var(--fondo);border:1px solid var(--bordo);border-radius:6px;padding:7px 13px;font-weight:600;transition:background .15s,border-color .15s}
+button:hover:not(:disabled){background:var(--alto);border-color:var(--fioco)}
+button:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:2px solid var(--azione);outline-offset:2px}
+.pieno{background:var(--pieno);border-color:var(--pieno);color:#fff}
+.pieno:hover:not(:disabled){background:color-mix(in srgb,var(--pieno) 86%,#fff);border-color:transparent}
+h2{margin:0;font-size:16px;font-weight:650} h2 small{color:var(--fioco);font-size:14px;font-weight:400;margin-left:7px}
+.testa{display:flex;align-items:center;justify-content:space-between;gap:10px}
+*{scrollbar-width:thin;scrollbar-color:var(--bordo) transparent}
+
+/* testata */
+header{background:var(--testata);color:#fff;display:flex;align-items:center;gap:22px;padding:0 20px;min-height:56px}
+h1{margin:0;font:600 19px/1 var(--cifre);letter-spacing:.045em;display:flex;align-items:center;gap:10px} h1 svg{width:25px;height:25px;fill:none;stroke:#8fc0cf;stroke-width:1.9;stroke-linejoin:round;stroke-linecap:round}
+#frase{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#d3dfe4}
+#frase b{display:inline-block;font-weight:600;color:#fff;background:var(--m);border-radius:4px;padding:3px 10px;margin-right:10px}
+#frase b.fermo{background:rgb(255 255 255/.14)}
+header button{background:transparent;border-color:transparent;color:#d3dfe4;font-weight:500;padding-inline:11px}
+header #conto{gap:2px}
+header button:hover:not(:disabled){background:rgb(255 255 255/.11);border-color:transparent;color:#fff}
+header :focus-visible{outline-color:#fff}
+
+main{display:grid;grid-template-columns:292px minmax(0,1fr) 284px;min-height:0}
+section{min-width:0;min-height:0}
+
+/* comandi */
+#guida{display:flex;flex-direction:column;overflow:auto;background:var(--piano);border-right:1px solid var(--linea)}
+#comando{padding:16px 20px 20px;display:flex;flex-direction:column;gap:12px}
+#radar{height:212px;position:relative} canvas{position:absolute;inset:0;width:100%;height:100%}
+#comandi{display:contents}
+#comandi[data-scelto=prova]{--scelto:var(--m-prova)} #comandi[data-scelto=cassa]{--scelto:var(--m-cassa)} #comandi[data-scelto=reale]{--scelto:var(--m-reale)}
+#modi{display:grid;grid-template-columns:auto 1fr auto;gap:2px;background:var(--alto);border-radius:7px;padding:3px}
+#modi label{position:relative;cursor:pointer;padding:6px 12px;text-align:center;font-weight:600;color:var(--fioco);white-space:nowrap;border-radius:5px}
+#modi label:hover:not(:has(:disabled)){color:var(--testo)}
+#modi input{position:absolute;opacity:0;inset:0;width:100%;height:100%;margin:0;cursor:pointer}
+#modi label:has(:checked),#modi label:has(:checked):hover{color:#fff;background:var(--scelto)}
+#modi label:has(:focus-visible){outline:2px solid var(--testo);outline-offset:1px}
+#modi label:has(:disabled),#modi input:disabled{cursor:default}
+#spiega{color:var(--fioco);font-size:13.5px;margin:0;min-height:2.9em;text-wrap:pretty}
+#ritmo{display:flex;align-items:center;justify-content:space-between;gap:10px}
+#ritmo select,#filtri input,#filtri select{background:var(--fondo);color:var(--testo);border:1px solid var(--bordo);border-radius:6px;padding:7px 10px} #ritmo select{cursor:pointer}
+#via{padding:10px;font-size:15px;border-color:transparent;color:#fff;background:var(--scelto)} #via:hover:not(:disabled){background:color-mix(in srgb,var(--scelto) 86%,#000);border-color:transparent}
+body:not([data-modo=""]) #via{background:var(--fondo);color:var(--testo);border-color:var(--bordo)} body:not([data-modo=""]) #via:hover:not(:disabled){background:var(--alto);border-color:var(--fioco)}
+.riquadro{padding:16px 20px;border-top:1px solid var(--linea)}
+.riquadro p{margin:6px 0 0;color:var(--fioco);font-size:13.5px} .riquadro p.male{color:var(--male)}
+.riquadro button{padding:4px 11px;font-size:13.5px}
+.somma{font:600 26px/1 var(--cifre);margin-top:10px}
+.somma small{font:400 14px var(--ui);color:var(--fioco);margin-left:7px}
+.barra{height:4px;border-radius:2px;background:var(--alto);overflow:hidden} .barra i{display:block;height:100%;width:0;border-radius:2px;background:var(--azione);transition:width .4s} .somma+.barra{margin-top:12px}
+
+/* prodotti: una tabella */
+#prodotti{display:flex;flex-direction:column;padding:14px 20px 0;container:prodotti/inline-size}
+.elenco{display:flex;align-items:center;gap:2px;border:1px solid var(--linea);border-radius:7px;padding:7px 6px 7px 13px;margin-top:12px}
+.elenco div{flex:1;min-width:0} .elenco b{font-weight:600;overflow-wrap:anywhere;margin-right:10px} .elenco small{color:var(--fioco);font-size:13.5px} .elenco small.male{color:var(--male);font-weight:600}
+#filtri{display:flex;gap:8px;margin-top:10px} #filtri input{flex:1;min-width:0}
+:is(#filtri,#ritmo) :is(input,select):hover{border-color:var(--fioco)}
+::placeholder{color:var(--fioco);opacity:1}
+#colonne,.riga{display:grid;grid-template-columns:42px minmax(0,1fr) 76px 76px 86px 138px;column-gap:14px;align-items:center}
+#colonne{margin:12px -20px 0;padding:7px 20px;font-size:13px;color:var(--fioco);background:var(--piano);border-block:1px solid var(--linea);overflow:hidden;scrollbar-gutter:stable}
+#colonne :nth-child(1){grid-column:1/3} #colonne :nth-child(n+2){text-align:right}
+#lista{flex:1;overflow:auto;scrollbar-gutter:stable;list-style:none;margin:0 -20px;padding:0 0 20px}
+.riga{--c:var(--fioco);padding:9px 20px;border-bottom:1px solid var(--linea)}
+.riga:hover{background:var(--piano)}
+.riga[data-tono=ok]{--c:var(--ok)} .riga[data-tono=male]{--c:var(--male)} .riga[data-tono=attento]{--c:var(--attento)} .riga[data-tono=vivo]{--c:var(--vivo)}
+.riga.affare{background:var(--ok-piano)}
+.riga.ora{background:color-mix(in srgb,var(--vivo) 9%,var(--fondo))}
+.riga.ferma :is(.foto,.nome,.adesso,.massimo,.manca){opacity:.6}
+.foto{width:42px;height:42px;border-radius:5px;background:#fff;object-fit:contain;padding:2px;border:1px solid var(--linea);filter:brightness(.86)}
+.foto.vuota{background:var(--alto);display:grid;place-items:center;color:var(--fioco);font:600 17px var(--cifre)}
+.nome{font-weight:600;line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.esito,.limiti{font-size:13px;overflow-wrap:anywhere;color:var(--fioco)} .esito{color:var(--c)} .riga:not([data-tono=""]) .esito{font-weight:600}
+.limiti::before{content:" · "}
+.nota{font-size:13px;margin-top:1px}
+.adesso,.massimo,.manca{text-align:right;font:400 16px/1.2 var(--cifre);white-space:nowrap} .adesso{font-weight:600}
+.massimo{color:var(--fioco)} .massimo small{display:block;font:400 13px/1.3 var(--ui)} .massimo span{display:none}
+.riga.affare .adesso,.riga.affare .manca{color:var(--ok)} .manca .barra{margin-top:6px} .manca .barra i{background:var(--fioco)} .manca.vicino .barra i{background:var(--attento)} .manca.vicino{color:var(--attento)}
+.azioni{display:flex;gap:1px;justify-content:flex-end}
+.icona{width:34px;height:34px;padding:0;display:grid;place-items:center;border-color:transparent;background:transparent;color:var(--fioco)}
+.icona:hover:not(:disabled){color:var(--testo);border-color:transparent} .icona svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.icona[aria-pressed=true]{color:var(--azione)} .icona[aria-pressed=true] svg{fill:currentColor}
+.azioni .parola{padding:4px 7px;font-size:13px;white-space:nowrap}
+.vuoto{color:var(--fioco);padding:72px 20px;text-align:center} .vuoto strong{display:block;color:var(--testo);font-size:18px;margin-bottom:4px} .vuoto p{margin:0 0 18px}
+@container prodotti (max-width:690px){
+  #colonne{display:none} #lista{margin-top:12px;border-top:1px solid var(--linea)}
+  .riga{grid-template-columns:42px minmax(0,1fr) auto auto;grid-template-areas:"f t a z" "f t m z"} .foto{grid-area:f} .testi{grid-area:t} .azioni{grid-area:z}
+  .adesso{grid-area:a;align-self:end} .massimo{grid-area:m;align-self:start;font:400 13px/1.4 var(--ui)} .massimo span{display:inline} .massimo small{display:none} .manca{display:none}
+}
+
+/* registro */
+#diario{display:flex;flex-direction:column;padding:14px 20px 0;border-left:1px solid var(--linea)} #diario h2{line-height:36px}
+#registro{overflow:auto;flex:1;margin:8px -20px 0;padding:0 20px 20px;list-style:none;font-size:13px}
+#registro li{display:grid;grid-template-columns:56px minmax(0,1fr);gap:8px;padding:7px 0;border-top:1px solid var(--linea);overflow-wrap:anywhere;white-space:pre-line}
+#registro time{color:var(--fioco)} #registro .vecchio span{color:var(--fioco)} #registro .avviso span{font-weight:600} #registro .errore span{color:var(--male);font-weight:600}
+
+/* finestre */
+dialog{background:var(--fondo);color:var(--testo);border:1px solid var(--linea);border-radius:10px;padding:24px;width:min(490px,92vw);max-height:92vh;overflow:auto;box-shadow:0 18px 50px rgb(8 18 23/.3)}
+dialog::backdrop{background:rgb(9 18 23/.55)}
+dialog h2{font-size:20px;margin-bottom:4px} dialog p{margin:0 0 12px;color:var(--fioco)} dialog a{color:var(--azione);font-weight:600}
+form{display:flex;flex-direction:column;gap:13px}
+.campo{display:flex;flex-direction:column;gap:5px;font-weight:600}
+.campo input,.campo select,.campo textarea{background:var(--fondo);border:1px solid var(--bordo);border-radius:6px;padding:9px 11px;font-size:15px;font-weight:400;width:100%}
+.campo :is(input,select,textarea):hover{border-color:var(--fioco)}
+.campo textarea{resize:vertical;min-height:52px;line-height:1.35;white-space:pre;overflow:auto}
+#dz-righe{display:flex;flex-direction:column;max-height:52vh;overflow:auto;margin:0 -6px;padding:0 6px}
+#dz-righe label{display:grid;grid-template-columns:minmax(0,1fr) 104px;gap:4px 14px;align-items:center;padding:9px 0;border-top:1px solid var(--linea)}
+#dz-righe span{overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;font-weight:600;line-height:1.35} #dz-righe small{color:var(--fioco);font-size:13.5px;grid-column:1}
+#dz-righe input{grid-column:2;grid-row:1/3;width:100%;background:var(--fondo);color:var(--testo);border:1px solid var(--bordo);border-radius:6px;padding:9px 11px;font-size:15px}
+.elenco .prezzi{flex:none;margin-right:6px} .elenco small.attento{color:var(--attento);font-weight:600}
+.due{display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:end}
+.spunta{display:flex;gap:10px;align-items:flex-start} input[type=checkbox]{width:18px;height:18px;accent-color:var(--azione);margin:2px 0 0;flex:none}
+.fondo{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:10px;margin-top:6px}
+.sbaglio{color:var(--male)!important;margin:0!important;min-height:1.45em;font-weight:600}
+.canale{display:grid;grid-template-columns:auto 1fr auto;gap:0 12px;align-items:center;border-top:1px solid var(--linea);padding-top:14px}
+.canale b{font-size:15px} .canale small{grid-column:2;color:var(--fioco);font-size:13.5px} .canale button{grid-row:1/3;grid-column:3} .canale p{grid-column:1/-1;margin:8px 0 0;font-size:13.5px}
+#dn-abbina{color:var(--testo);background:var(--alto);border-radius:6px;padding:10px 12px;margin:0}
+
+#avvisi{position:fixed;right:20px;bottom:20px;display:flex;flex-direction:column;gap:10px;width:min(380px,90vw);z-index:5}
+.avviso-su{background:var(--alto);color:#fff;border:1px solid var(--bordo);border-radius:8px;padding:12px 44px 12px 16px;position:relative;white-space:pre-line;overflow-wrap:anywhere;box-shadow:0 10px 28px rgb(8 18 23/.3)}
+.avviso-su.male{background:var(--m-reale);border-color:transparent}
+.avviso-su button{position:absolute;top:6px;right:6px;border:0;background:transparent;color:inherit;padding:3px 10px;font-size:19px;line-height:1.2} .avviso-su button:hover:not(:disabled){background:rgb(255 255 255/.14)}
+#spento{position:fixed;inset:0;background:var(--testata);color:#fff;display:grid;place-items:center;text-align:center;z-index:10;padding:20px}
+#spento h2{font:600 32px/1.15 var(--cifre)} #spento p{margin:10px auto 0;font-size:16px;max-width:52ch;color:#d3dfe4}
+
+nav,#b-ferma,#conto h2,#conto p,.breve{display:none} header #conto{display:flex}
+@media (max-width:1240px){header{gap:14px;padding-inline:16px} header button{padding:7px 9px;font-size:13.5px} main{grid-template-columns:284px minmax(0,1fr);grid-template-rows:minmax(0,1fr) 190px} #guida{grid-row:1/3} #diario{border-left:0;border-top:1px solid var(--linea);padding-top:8px}}
+/* telefono: tre schede, stato e Ferma sempre in alto */
+@media (max-width:900px){
+  html,body{height:auto} body{display:block;overflow:visible;min-height:100dvh;padding-bottom:calc(64px + env(safe-area-inset-bottom));font-size:15px;-webkit-tap-highlight-color:transparent}
+  button{min-height:44px;touch-action:manipulation} input,select,textarea{font-size:16px!important}
+  header{position:sticky;top:0;z-index:4;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;padding:calc(11px + env(safe-area-inset-top)) 16px 11px;transition:background .35s}
+  h1{font-size:18px} h1 svg{width:22px;height:22px;stroke:currentColor} #frase{grid-column:1;font-size:14px;line-height:1.3;white-space:normal;color:#fff} #frase b,#frase b.fermo{background:none;padding:0;margin-right:7px}
+  #b-ferma{display:block;grid-column:2;grid-row:1/3;align-self:center;padding:8px 18px;font-size:16px;font-weight:600;background:rgb(0 0 0/.3);border-color:rgb(255 255 255/.4);color:#fff}
+  #b-ferma:hover:not(:disabled){background:rgb(0 0 0/.42)}
+  body:not([data-modo=""]) header{background:var(--m)}
+  main{display:block} main>section{display:none!important}
+  body[data-pagina=prodotti] #prodotti,body[data-pagina=diario] #diario,body[data-pagina=guida] #guida{display:block!important}
+  nav{display:grid;grid-template-columns:repeat(3,1fr);position:fixed;inset:auto 0 0;z-index:4;background:var(--fondo);border-top:1px solid var(--linea);padding-bottom:env(safe-area-inset-bottom)}
+  nav button{position:relative;height:64px;border:0;border-radius:0;background:none;padding:6px 0 0;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:13px;font-weight:500;color:var(--fioco)}
+  nav button:hover:not(:disabled){background:none} nav svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+  nav button[aria-current=page]{color:var(--azione);font-weight:650} nav button[aria-current=page]::before{content:"";position:absolute;top:-1px;width:48px;height:2px;background:var(--azione)}
+  nav button.nuovo::after{content:"";position:absolute;top:8px;left:calc(50% + 10px);width:10px;height:10px;border-radius:50%;background:var(--male);border:2px solid var(--fondo)}
+  #prodotti,#diario{padding:14px 16px 20px;border:0} #lista,#registro{overflow:visible;margin-inline:-16px;padding-inline:0} #registro{font-size:14.5px;padding-inline:16px} #registro li{grid-template-columns:64px minmax(0,1fr)}
+  .elenco b{display:block}
+  #filtri{display:grid;grid-template-columns:1fr 1fr;margin-top:12px} #filtri input{grid-column:1/-1} #filtri :is(input,select){min-width:0;min-height:44px}
+  .riga{grid-template-columns:46px minmax(0,1fr) auto;grid-template-areas:"f t a" "f t m" "z z z";column-gap:12px;padding:11px 16px;cursor:pointer} .foto{width:46px;height:46px;align-self:start}
+  .riga:hover:not(.affare,.ora){background:none} .adesso{font-size:17px;align-self:start} .massimo{font-size:13px}
+  .esito,.limiti{display:block;font-size:13.5px} .limiti::before{content:none} .nota{font-size:13.5px}
+  .riga:not(.aperta) :is(.limiti,.nota,.azioni,.esito:not(.breve)){display:none} .riga.aperta .breve{display:none}
+  .riga.aperta .nome{-webkit-line-clamp:none} .azioni{justify-content:space-between;gap:8px;margin-top:10px}
+  .azioni button,.azioni .parola{flex:1;width:auto;height:46px;border:1px solid var(--bordo);color:var(--testo);background:var(--fondo);font-size:15px}
+  .icona{width:44px;height:44px}
+  #guida{overflow:visible;border:0;background:var(--fondo)} #comando{padding:12px 16px 18px} #radar{height:200px} #modi label{padding-block:11px} #spiega{min-height:0;font-size:14px} #ritmo select{min-height:44px} #via{min-height:52px;font-size:17px} body:not([data-modo=""]) #via{display:none}
+  .riquadro{padding:16px}
+  #guida #conto{display:flex;flex-direction:column;gap:10px;padding:16px;border-top:1px solid var(--linea)} #conto :is(h2,p){display:block} #conto p{margin:0;color:var(--fioco);font-size:14px} #conto button{text-align:left}
+  dialog{width:100%;max-width:none;margin:auto 0 0;max-height:92dvh;border-radius:14px 14px 0 0;padding:22px 16px calc(16px + env(safe-area-inset-bottom));overscroll-behavior:contain} .fondo button{flex:1 1 auto;min-height:48px}
+  #avvisi{left:12px;right:12px;width:auto;bottom:calc(76px + env(safe-area-inset-bottom))}
+}
+@media (max-width:360px){#modi label{padding-inline:8px;font-size:14px}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body data-modo="" data-pagina="prodotti">
+<header>
+  <h1><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h11l7 7-7 7H3zM14.500 12h.01"/></svg>PELLAZBOT</h1>
+  <div id="frase" role="status">Collegamento…</div>
+  <button id="b-ferma" hidden>Ferma</button>
+  <div id="conto">
+    <h2>Impostazioni</h2>
+    <button id="b-accedi">Accedi ad Amazon</button>
+    <button id="b-auto">Accesso automatico: spento</button>
+    <button id="b-notifiche">Notifiche</button>
+    <p id="dal-pc" hidden>L'accesso ad Amazon, la password e i collegamenti a Telegram, Discord e Keepa si impostano dal PC.</p>
+  </div>
+</header>
+
+<main>
+  <section id="guida" aria-label="Comandi">
+    <div id="comando">
+      <div id="radar"><canvas id="tela" role="img" aria-label="Radar dei prodotti: più un punto è vicino al centro, più è vicino all'acquisto"></canvas></div>
+      <div id="comandi">
+        <div id="modi" role="radiogroup" aria-label="Modalità">
+          <label><input type="radio" name="modo" value="prova" checked>Prova</label>
+          <label><input type="radio" name="modo" value="cassa">Fino alla cassa</label>
+          <label><input type="radio" name="modo" value="reale">Reale</label>
+        </div>
+        <p id="spiega"></p>
+        <label id="ritmo">Controlla ogni <select id="ogni"></select></label>
+        <button id="via">Avvia</button>
+      </div>
+    </div>
+    <div class="riquadro">
+      <div class="testa"><h2>Spesa</h2><button id="b-limiti">Limiti</button></div>
+      <div class="somma"><span id="speso"></span><small id="su"></small></div>
+      <div class="barra"><i id="barra"></i></div>
+    </div>
+    <div class="riquadro">
+      <div class="testa"><h2>Cali di prezzo</h2><button id="b-keepa">Attiva</button></div>
+      <p id="k-stato"></p>
+    </div>
+  </section>
+
+  <section id="prodotti" aria-label="Prodotti">
+    <div class="testa"><h2>Prodotti<small id="quanti"></small></h2><button id="b-aggiungi" class="pieno">Aggiungi</button></div>
+    <div id="elenchi"></div>
+    <div id="filtri" hidden>
+      <input id="cerca" type="search" placeholder="Cerca per nome" aria-label="Cerca per nome" autocomplete="off">
+      <select id="mostra" aria-label="Quali prodotti mostrare"><option value="">Tutti<option value="attivo">Da comprare<option value="vendita">In vendita ora<option value="sospeso">In pausa<option value="ordine">Ordinati</select>
+      <select id="ordina" aria-label="Ordine"><option value="">Come aggiunti<option value="vicini">Più vicini al prezzo<option value="nome">Per nome</select>
+    </div>
+    <div id="colonne" aria-hidden="true"><span>Prodotto</span><span>Adesso</span><span>Compro a</span><span>Deve scendere</span></div>
+    <ul id="lista"></ul>
+  </section>
+
+  <section id="diario" aria-label="Registro">
+    <h2>Registro</h2>
+    <ol id="registro"></ol>
+  </section>
+</main>
+
+<dialog id="d-prodotto"><form method="dialog">
+  <h2 id="dp-titolo"></h2>
+  <label class="campo" id="dp-link">Link di uno o più articoli, o di una Lista dei desideri condivisa<textarea name="link" rows="4" autocomplete="off" spellcheck="false" placeholder="https://www.amazon.it/…/dp/…"></textarea></label>
+  <label class="campo" id="dp-tipo">Compra quando<select name="tipo"><option value="euro">Costa al massimo…<option value="calo">Cala dal prezzo attuale di almeno…<option value="singoli">Lista: un prezzo diverso per ogni articolo</select></label>
+  <div class="due">
+    <label class="campo" id="dp-euro">Prezzo massimo per pezzo, €<input name="prezzo_max" inputmode="decimal" autocomplete="off" placeholder="499,90"></label>
+    <label class="campo" id="dp-calo">Calo, %<input name="calo" inputmode="numeric" autocomplete="off" placeholder="50"></label>
+    <label class="campo">Spedizione massima, €<input name="spedizione_max" inputmode="decimal" autocomplete="off"></label>
+  </div>
+  <div class="due">
+    <label class="campo">Quantità<select name="quantita"><option>1<option>2<option>3<option>4<option>5</select></label>
+    <label class="campo">Venditore<select name="regola"><option value="">Solo Amazon<option value="anche">Amazon e questi…<option value="nomi">Solo questi…<option value="*">Chiunque</select></label>
+  </div>
+  <p id="dp-singoli" hidden>I prezzi li scrivi dopo, con il pulsante <b>Prezzi</b> della lista. Un articolo senza prezzo non viene mai comprato.</p>
+  <label class="campo" id="dp-acquisti">Acquisti da questa lista, al massimo (vuoto = nessun limite)<input name="acquisti_max" inputmode="numeric" autocomplete="off"></label>
+  <label class="campo" id="dp-nomi">Nomi dei venditori, separati da virgola<input name="nomi" autocomplete="off"></label>
+  <p id="dp-reale" hidden>La modalità reale è accesa: se è già disponibile, verrà comprato subito. Vale per ogni articolo.</p>
+  <p class="sbaglio" role="alert"></p>
+  <div class="fondo"><button type="button" data-chiudi>Annulla</button><button class="pieno" id="dp-ok"></button></div>
+</form></dialog>
+
+<dialog id="d-prezzi"><form method="dialog">
+  <h2>Prezzi della lista</h2>
+  <p id="dz-testo"></p>
+  <div id="dz-righe"></div>
+  <p class="sbaglio" role="alert"></p>
+  <div class="fondo"><button type="button" data-chiudi>Annulla</button><button class="pieno">Salva</button></div>
+</form></dialog>
+
+<dialog id="d-cassa"><form method="dialog">
+  <h2>Prova fino alla cassa</h2>
+  <p>Per ogni prodotto disponibile arrivo alla cassa, leggo il totale e mi fermo. Non ordino niente.</p>
+  <label class="campo">Spesa massima totale, €<input name="spesa" inputmode="decimal" autocomplete="off"></label>
+  <label class="spunta"><input type="checkbox" name="spento"><span>Ho disattivato 1-Click sul mio account Amazon. Se è attivo, «Acquista ora» può ordinare subito.</span></label>
+  <p class="sbaglio" role="alert"></p>
+  <div class="fondo"><button type="button" data-chiudi>Annulla</button><button class="pieno">Avvia la prova</button></div>
+</form></dialog>
+
+<dialog id="d-limiti"><form method="dialog">
+  <h2>Limiti</h2>
+  <label class="campo">Spesa massima totale, €<input name="spesa" inputmode="decimal" autocomplete="off"></label>
+  <label class="campo">Secondi tra un controllo e l'altro (da 30 a 86400)<input name="intervallo" inputmode="numeric" autocomplete="off"></label>
+  <p>Sotto i 60 secondi Amazon può chiedere più spesso un CAPTCHA.</p>
+  <p class="sbaglio" role="alert"></p>
+  <div class="fondo"><button type="button" data-chiudi>Annulla</button><button class="pieno">Salva</button></div>
+</form></dialog>
+
+<dialog id="d-conferma"><form method="dialog">
+  <h2 id="dc-titolo"></h2><p id="dc-testo"></p>
+  <p class="sbaglio" role="alert"></p>
+  <div class="fondo"><button type="button" data-chiudi>Annulla</button><button class="pieno" id="dc-ok"></button></div>
+</form></dialog>
+
+<dialog id="d-accesso"><form method="dialog">
+  <h2>Accedi nella finestra di Amazon</h2>
+  <p>Scrivi la password solo lì e spunta «Resta connesso». Controlla anche che indirizzo e pagamento predefiniti siano giusti, che 1-Click sia disattivato e che il carrello sia vuoto.</p>
+  <p class="sbaglio" role="alert"></p>
+  <div class="fondo"><button class="pieno">Ho finito</button></div>
+</form></dialog>
+
+<dialog id="d-auto"><form method="dialog">
+  <h2>Accesso automatico</h2>
+  <p>Amazon richiede la password alla cassa se l'ultima volta è passato troppo tempo. Se la salvi qui, PELLAZBOT la scrive da solo e può comprare anche quando non sei al PC.</p>
+  <p>Resta cifrata da Windows su questo PC. Chi usa il tuo utente di Windows può però far partire acquisti. CAPTCHA e codici via SMS restano a te.</p>
+  <p class="sbaglio" role="alert"></p>
+  <div class="fondo"><button type="button" id="da-dimentica">Dimentica password</button><button type="button" data-chiudi>Chiudi</button><button class="pieno" id="da-salva">Salva password</button></div>
+</form></dialog>
+
+<dialog id="d-notifiche"><form method="dialog">
+  <h2>Notifiche</h2>
+  <p>Ti scrivo appena un ordine è confermato o rifiutato, o quando Amazon chiede la password.</p>
+  <div class="canale"><input type="checkbox" id="dn-telegram-si" aria-label="Notifiche su Telegram"><b>Telegram</b><small id="dn-telegram-nome"></small><button type="button" id="dn-telegram"></button>
+    <p>Su Telegram apri @BotFather, scrivi /newbot e copia il token.</p></div>
+  <p id="dn-abbina" role="status" hidden></p>
+  <div class="canale"><input type="checkbox" id="dn-discord-si" aria-label="Notifiche su Discord"><b>Discord</b><small id="dn-discord-nome"></small><button type="button" id="dn-discord"></button>
+    <p>Nel tuo server: Modifica canale, Integrazioni, Webhook, Nuovo webhook, Copia URL.</p></div>
+  <p class="sbaglio" role="alert"></p>
+  <div class="fondo"><button type="button" data-chiudi>Chiudi</button><button class="pieno" id="dn-prova">Invia una prova</button></div>
+</form></dialog>
+
+<dialog id="d-keepa"><form method="dialog">
+  <h2>Cali di prezzo</h2>
+  <p>Scrivi cosa cercare, non i singoli articoli. PELLAZBOT ricorda i prezzi di circa 300 articoli per ricerca e, se uno scende molto sotto il suo prezzo abituale, in Prova ti avvisa, in Reale lo compra. Un articolo che osserva da meno di un giorno lo segnala soltanto, a meno che Amazon stessa ne indichi il prezzo mediano.</p>
+  <label class="campo">Ricerche su Amazon, una per riga<textarea name="cerca" rows="4" autocomplete="off" spellcheck="false" placeholder="ram ddr5 32gb&#10;ssd nvme 2tb"></textarea></label>
+  <div class="due">
+    <label class="campo">Prezzo abituale da, €<input name="valore_min" inputmode="decimal" autocomplete="off" placeholder="400"></label>
+    <label class="campo">fino a, € (vuoto = senza limite)<input name="valore_max" inputmode="decimal" autocomplete="off" placeholder="800"></label>
+    <label class="campo">Calo minimo, %<input name="sconto" inputmode="numeric" autocomplete="off"></label>
+    <label class="campo">Spendi al massimo, €<input name="massimo" inputmode="decimal" autocomplete="off"></label>
+    <label class="campo">Spedizione massima, €<input name="spedizione" inputmode="decimal" autocomplete="off"></label>
+    <label class="campo">Acquisti al giorno, al massimo<input name="al_giorno" inputmode="numeric" autocomplete="off"></label>
+  </div>
+  <label class="campo">Venditore<select name="venditori"><option value="amazon">Solo Amazon<option value="qualsiasi">Chiunque</select></label>
+  <label class="campo">Solo se il titolo contiene una di queste parole (vuoto = tutto)<input name="parole" autocomplete="off" placeholder="ddr5, ssd"></label>
+  <label class="campo">Mai se il titolo contiene<input name="escludi" autocomplete="off" placeholder="portatile, sodimm, custodia"></label>
+  <label class="campo">Articolo nuovo che costa molto meno di quelli simili<select name="simili"><option value="avvisa">Avvisa soltanto<option value="compra">Compra (in modalità Reale)<option value="no">Ignora</select></label>
+  <div class="canale"><input type="checkbox" name="usa_keepa" id="dk-usa" aria-label="Usa anche Keepa"><b>Usa anche Keepa</b><small>A pagamento, copre tutto il catalogo di Amazon</small><button type="button" id="dk-collega"></button>
+    <p id="dk-chiave"></p></div>
+  <p class="sbaglio" role="alert"></p>
+  <div class="fondo"><button type="button" id="dk-spegni">Spegni</button><button type="button" data-chiudi>Chiudi</button><button class="pieno" id="dk-ok"></button></div>
+</form></dialog>
+
+<nav aria-label="Schede">
+  <button data-vai="prodotti" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h10l8 7-8 7H3zM14.500 12h.01"/></svg>Prodotti</button>
+  <button data-vai="guida"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4"/></svg>Comandi</button>
+  <button data-vai="diario"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg>Registro</button>
+</nav>
+
+<div id="avvisi" aria-live="assertive"></div>
+<div id="spento" hidden><div><h2>PELLAZBOT è spento</h2><p>Riapri PELLAZBOT sul PC. Dal telefono controlla anche che Tailscale sia acceso. Questa pagina si ricollega da sola.</p></div></div>
+
+<script nonce="__NONCE__">
+'use strict';
+const CHIAVE = '__CHIAVE__', $ = s => document.querySelector(s);
+const euro = v => v.toLocaleString('it-IT', {minimumFractionDigits: 2, maximumFractionDigits: 2}) + '\u00a0€';
+const cifra = v => String(v).replace('.', ',');
+let S = null, ultimo = 0, avvio = null, scarto = 0, mancati = 0;
+const stretto = matchMedia('(max-width:900px)'), remoto = location.hostname.endsWith('.ts.net'), aperte = new Set();
+
+function el(tag, classe, testo) { const e = document.createElement(tag); if (classe) e.className = classe; if (testo != null) e.textContent = testo; return e; }
+
+async function manda(comando, dati = {}) {
+  const r = await fetch('/api/' + comando, {method: 'POST', headers: {'X-Chiave': CHIAVE, 'Content-Type': 'application/json'}, body: JSON.stringify(dati)}).catch(() => { throw new Error('Il PC non risponde. Riprova tra poco.'); });
+  const d = await r.json();
+  if (!r.ok) throw new Error(d.errore || 'Qualcosa non ha funzionato.');
+  await aggiorna();
+  return d;
+}
+
+/* ---------- stato dei prodotti, in parole e in distanza dal centro ---------- */
+function lettura(p) {
+  const v = p.visto, qui = S.asin === p.asin;
+  switch (p.stato) {
+    case 'acquistato': return {tono: 'ok', r: 0.62, testo: 'Ordinato' + (p.totale ? ' per ' + euro(p.totale) : '')};
+    case 'non_pagato': return {tono: 'male', r: 0.62, testo: 'Ordine creato, pagamento rifiutato'};
+    case 'da_verificare': return {tono: 'attento', r: 0.62, testo: 'Ordine da verificare'};
+    case 'in_corso': return S.fase === 'acquisto' || S.fase === 'password' ? {tono: 'vivo', r: 0.62, testo: 'Acquisto in corso…'}
+      : {tono: 'attento', r: 0.62, testo: 'Interrotto: controlla gli ordini'};
+    case 'sospeso': return {tono: '', r: 1, testo: 'In pausa'};
+  }
+  if (qui && S.fase === 'controllo') return {tono: 'vivo', r: v ? distanza(v, p) : 1, testo: 'Controllo adesso…'};
+  if (!v) return {tono: '', r: 1, testo: 'Mai controllato in questa sessione'};
+  return {tono: v.ok ? 'ok' : '', r: distanza(v, p), testo: v.motivo[0].toUpperCase() + v.motivo.slice(1)};
+}
+const calo = (v, p) => v && v.prezzo && p.prezzo_max && v.prezzo > p.prezzo_max ? 1 - p.prezzo_max / v.prezzo : 0;   // quanto deve scendere il prezzo
+const distanza = (v, p) => v.ok ? 0.62 : v.vendibile ? 0.68 + 0.24 * Math.min(1, calo(v, p) / 0.6) : 1;
+
+/* ---------- righe ---------- */
+const ICONE = {
+  pausa: 'M8 5v14M16 5v14', riprendi: 'M7 5l12 7-12 7z', stella: 'M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.9-5.2-2.8-5.2 2.8 1-5.9L3.500 9.700l5.900-.8z',
+  matita: 'M4 20l1-4L16.500 4.500l3 3L8 19zM14.500 6.500l3 3', cestino: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5'};
+function icona(nome, titolo, fai) {
+  const b = el('button', 'icona'), s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), p = document.createElementNS(s.namespaceURI, 'path');
+  s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('aria-hidden', 'true'); p.setAttribute('d', ICONE[nome]); s.append(p); b.append(s);
+  b.type = 'button'; b.title = titolo; b.setAttribute('aria-label', titolo); b.onclick = fai; return b;
+}
+function scheda(p, l) {
+  const li = el('li', 'riga' + (S.asin === p.asin && S.modo ? ' ora' : '') + (p.stato === 'sospeso' ? ' ferma' : '') + (l.tono === 'ok' && p.stato === 'attivo' ? ' affare' : '')), v = p.visto, tel = stretto.matches;
+  li.dataset.tono = l.tono;
+  if (p.foto) { const i = el('img', 'foto'); i.src = p.foto; i.alt = ''; i.referrerPolicy = 'no-referrer'; li.append(i); }
+  else li.append(el('div', 'foto vuota', p.nome[0]));
+
+  const testo = el('div', 'testi'), nome = el('div', 'nome', p.nome), breve = /sopra il massimo/.test(l.testo) ? 'Sopra il massimo' : l.testo; nome.title = p.nome;
+  testo.append(nome); if (tel) testo.append(el('span', 'esito', l.testo)); testo.append(el('span', 'esito' + (tel ? ' breve' : ''), breve));
+  const e = S.elenchi.find(x => x.id === p.elenco), come = !tel && e && e.limiti.spedizione_max === p.spedizione_max && String(e.limiti.venditori) === String(p.venditori);   // uguali alla lista: sono già scritti lì
+  const altro = [p.quantita > 1 && p.quantita + ' pezzi', !come && venditori(p.venditori), !come && 'spedizione max ' + euro(p.spedizione_max), p.keepa && (p.keepa.simili ? 'articoli simili circa ' : 'di solito ') + euro(p.keepa.media),
+    p.stato === 'attivo' && S.prioritari.includes(p.asin) && 'ogni ' + durata(S.ritmo_prioritario), p.stato === 'attivo' && v && 'visto alle ' + new Date(v.ora * 1000).toLocaleTimeString('it-IT', {hour: '2-digit', minute: '2-digit'})].filter(Boolean).join(' · ');
+  if (altro) testo.append(el('span', 'limiti', altro));
+  if (p.nota && p.stato !== 'attivo') testo.append(el('div', 'nota', p.nota));
+  li.append(testo);
+
+  const ordinato = p.stato === 'acquistato' && p.totale, adesso = ordinato ? p.totale : v && v.prezzo, massimo = el('div', 'massimo'), manca = el('div', 'manca'), q = p.stato === 'attivo' ? calo(v, p) : 0;
+  massimo.append(el('span', '', p.prezzo_max ? 'max ' : p.calo ? 'compro ' : ''), p.prezzo_max ? euro(p.prezzo_max) : p.calo ? `a −${p.calo}%` : 'max ?'); if (p.base) massimo.append(el('small', '', `−${p.calo}%`));
+  if (q) { const b = el('div', 'barra'), i = el('i'); i.style.width = (1 - q) * 100 + '%'; b.append(i); manca.append(Math.max(1, Math.round(q * 100)) + '%', b); manca.classList.toggle('vicino', q <= .1); }
+  else if (li.classList.contains('affare')) manca.textContent = 'nei limiti';
+  li.append(el('div', 'adesso', adesso ? euro(adesso) : ''), massimo, manca);
+
+  const az = el('div', 'azioni'), dillo = (azione, altro) => () => prova(() => manda('prodotto', {azione, asin: p.asin, ...altro}));
+  if (p.stato === 'attivo') {
+    const s = icona('stella', 'Priorità: controlla più spesso degli altri', dillo('priorita', {valore: !p.priorita})); s.setAttribute('aria-pressed', !!p.priorita);
+    az.append(s, icona('pausa', 'Metti in pausa', dillo('sospendi')));
+  } else if (p.stato === 'sospeso') az.append(icona('riprendi', 'Riattiva', dillo('riattiva')));
+  else { const b = el('button', 'parola', 'Riordina'); b.onclick = dillo('riattiva'); az.append(b); }
+  az.append(icona('matita', 'Modifica i limiti', () => apriProdotto(S.prodotti.find(x => x.asin === p.asin) || p)), icona('cestino', 'Rimuovi', () => chiedi({titolo: 'Rimuovere il prodotto?', ok: 'Rimuovi',
+    testo: p.nome + (p.totale || p.gia_speso ? '\n\nI suoi ' + euro((p.totale || 0) + (p.gia_speso || 0)) + ' non conteranno più nella spesa. L\'ordine su Amazon, se esiste, resta.' : ''),
+    fai: () => manda('prodotto', {azione: 'rimuovi', asin: p.asin})})));
+  li.append(az);
+  if (stretto.matches) {   // telefono: si tocca la riga per dettagli e pulsanti
+    const apriChiudi = () => { const si = !aperte.has(p.asin); aperte[si ? 'add' : 'delete'](p.asin); li.classList.toggle('aperta', si); nome.setAttribute('aria-expanded', si); };
+    li.classList.toggle('aperta', aperte.has(p.asin)); nome.setAttribute('role', 'button'); nome.tabIndex = 0; nome.setAttribute('aria-expanded', aperte.has(p.asin));
+    li.onclick = ev => { if (!ev.target.closest('button')) apriChiudi(); };
+    nome.onkeydown = ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); apriChiudi(); } };
+  }
+  return li;
+}
+
+const venditori = v => v === 'amazon' ? 'solo Amazon' : v === 'qualsiasi' ? 'qualsiasi venditore' : v.join(', ');
+
+/* le righe si rifanno solo se cambiano: con cento prodotti i pulsanti non devono sparire sotto il dito */
+const righe = new Map();
+const ORDINE = ['acquistato', 'non_pagato', 'da_verificare', 'in_corso'];
+const distacco = p => p.visto && p.visto.prezzo && p.prezzo_max ? p.visto.prezzo / p.prezzo_max : Infinity;
+function lista() {
+  const ul = $('#lista'), cerca = $('#cerca').value.trim().toLowerCase(), m = $('#mostra').value, o = $('#ordina').value;
+  $('#filtri').hidden = S.prodotti.length < 7 && !cerca && !m && !o;
+  let quali = S.prodotti.filter(p => (!cerca || p.nome.toLowerCase().includes(cerca)) && (!m || p.stato === m || m === 'ordine' && ORDINE.includes(p.stato) || m === 'vendita' && p.stato === 'attivo' && p.visto && p.visto.vendibile));
+  if (o === 'nome') quali.sort((a, b) => a.nome.localeCompare(b.nome, 'it')); else if (o) quali.sort((a, b) => distacco(a) - distacco(b) || 0);
+  $('#quanti').textContent = !S.prodotti.length ? '' : quali.length === S.prodotti.length ? quali.length : quali.length + ' di ' + S.prodotti.length;
+  const nodi = quali.map(p => {
+    const l = lettura(p), f = JSON.stringify([p, l, S.asin === p.asin && S.modo, S.prioritari.includes(p.asin)]), c = righe.get(p.asin);
+    if (c && c.f === f) return c.li;
+    const li = scheda(p, l); righe.set(p.asin, {f, li}); return li;
+  });
+  for (const a of righe.keys()) if (!S.prodotti.some(p => p.asin === a)) righe.delete(a);
+  $('#colonne').hidden = !nodi.length;
+  if (!nodi.length) {
+    const chiave = S.prodotti.length ? 'filtro' : 'zero'; if (ul.dataset.vuoto === chiave) return; ul.dataset.vuoto = chiave;
+    const v = el('li', 'vuoto');
+    if (S.prodotti.length) v.append(el('strong', '', 'Nessun prodotto qui'), el('p', '', 'Cambia ricerca o filtro per vedere gli altri.'));
+    else { const b = el('button', 'pieno', 'Aggiungi il primo prodotto'); b.onclick = () => apriProdotto(); v.append(el('strong', '', 'La lista è vuota'), el('p', '', 'Incolla il link di uno o più articoli e scegli a che prezzo comprarli.'), b); }
+    return ul.replaceChildren(v);
+  }
+  if (ul.dataset.vuoto) { ul.replaceChildren(); ul.dataset.vuoto = ''; }
+  nodi.forEach((n, i) => { if (ul.children[i] !== n) ul.insertBefore(n, ul.children[i] || null); });
+  while (ul.children.length > nodi.length) ul.lastChild.remove();
+}
+
+/* ---------- aggiornamento ---------- */
+const SPIEGA = {prova: 'Controlla e avvisa soltanto. Non compra.', cassa: 'Un giro solo: arriva alla cassa, legge il totale e non ordina.', reale: 'Compra davvero appena un prodotto torna disponibile entro i limiti.'};
+const NOMI = {prova: 'Prova', cassa: 'Prova fino alla cassa', reale: 'Acquisti veri', accesso: 'Accesso ad Amazon'};
+
+function frase() {
+  const f = $('#frase'), attivi = S.prodotti.filter(p => p.stato === 'attivo').length;
+  if (!S.modo && !attivi && S.elenchi.length) return f.replaceChildren(el('b', 'fermo', 'Fermo'), 'Pronto a leggere la tua lista.');
+  if (!S.modo && !attivi && caccio()) return f.replaceChildren(el('b', 'fermo', 'Fermo'), 'Pronto a cercare cali di prezzo.');
+  if (!S.modo) return f.replaceChildren(el('b', 'fermo', 'Fermo'), attivi ? `${attivi === 1 ? 'Un prodotto pronto' : attivi + ' prodotti pronti'} da controllare.` : 'Nessun prodotto attivo.');
+  const cosa = S.modo === 'accesso' ? 'completa l\'accesso nella finestra aperta' : S.fermando ? (S.fase === 'acquisto' ? 'mi fermo appena finito questo ordine' : 'mi sto fermando')
+    : {controllo: 'sto guardando un prodotto', lista: 'sto leggendo la tua lista', acquisto: S.modo === 'cassa' ? 'sono alla cassa' : 'sto comprando', password: 'Amazon chiede la password: completa la finestra aperta', attesa: 'in attesa del prossimo controllo'}[S.fase] || 'avvio il browser';
+  f.replaceChildren(el('b', '', NOMI[S.modo]), cosa[0].toUpperCase() + cosa.slice(1) + '.');
+}
+
+const durata = s => s < 60 ? s + ' secondi' : s % 60 ? `${Math.floor(s / 60)} min ${s % 60} s` : s % 3600 ? (s === 60 ? '1 minuto' : s / 60 + ' minuti') : (s === 3600 ? '1 ora' : s / 3600 + ' ore');
+function ritmo() {
+  const sel = $('#ogni'), firmaR = String(S.intervallo);
+  if (sel.dataset.v === firmaR || document.activeElement === sel && sel.dataset.v) return;
+  sel.dataset.v = firmaR;
+  const valori = [...new Set([30, 60, 90, 120, 300, 600, 1800, 3600, S.intervallo])].sort((a, b) => a - b);
+  sel.replaceChildren(...valori.map(v => new Option(durata(v), v)), new Option('Altro…', 'altro'));
+  sel.value = firmaR;
+}
+$('#ogni').onchange = ev => {
+  const sel = ev.target, v = sel.value; sel.blur(); sel.dataset.v = '';
+  if (v === 'altro') { ritmo(); limiti(); $('#d-limiti [name=intervallo]').select(); }
+  else prova(async () => { try { await manda('impostazioni', {intervallo: v}); } finally { sel.dataset.v = ''; ritmo(); } });
+};
+
+function canali() {
+  const N = S.notifiche, ok = n => N[n].proprio || N[n].jarvis, attivi = [['telegram', 'Telegram'], ['discord', 'Discord']].filter(([n]) => N[n].acceso && ok(n)).map(x => x[1]);
+  $('#b-notifiche').textContent = 'Notifiche: ' + (attivi.join(' e ') || 'nessuna');
+  for (const n of ['telegram', 'discord']) {
+    $('#dn-' + n).textContent = N[n].proprio ? 'Scollega' : N[n].jarvis ? 'Usa un altro bot' : 'Collega';
+    $('#dn-' + n + '-nome').textContent = N[n].proprio ? N[n].nome || 'Collegato' : N[n].jarvis ? 'Bot di Jarvis' : 'Non collegato';
+    $('#dn-' + n).hidden = remoto && !N[n].proprio;
+    const si = $('#dn-' + n + '-si'); si.checked = N[n].acceso && !!ok(n); si.disabled = !ok(n);
+  }
+  const ab = N.abbina; $('#dn-abbina').hidden = !ab.codice && !ab.errore;
+  if (ab.codice) { const l = el('a', '', '@' + ab.bot); l.href = `https://t.me/${encodeURIComponent(ab.bot)}?start=${ab.codice}`; l.target = '_blank'; l.rel = 'noreferrer';
+    if ($('#dn-abbina').dataset.c !== ab.codice) $('#dn-abbina').replaceChildren('Ultimo passo: apri ', l, ' e premi Avvia, oppure scrivigli ', el('b', '', ab.codice), '. Aspetto cinque minuti.'); }
+  else $('#dn-abbina').textContent = ab.errore;
+  $('#dn-abbina').dataset.c = ab.codice;
+}
+
+const manca = p => p.stato === 'attivo' && !p.prezzo_max && !p.calo;   // articolo di lista a cui va scritto il massimo
+let firmaE = '';
+function elenchi() {
+  const f = JSON.stringify([S.elenchi, !!S.modo, S.prodotti.filter(p => p.elenco).map(p => [p.elenco, manca(p)])]); if (f === firmaE) return; firmaE = f;
+  $('#elenchi').replaceChildren(...S.elenchi.map(e => {
+    const r = el('div', 'elenco'), t = el('div'), m = e.limiti, n = S.prodotti.filter(p => p.elenco === e.id).length, senza = S.prodotti.filter(p => p.elenco === e.id && manca(p)).length;
+    t.append(el('b', '', e.nome || 'Lista dei desideri'), el('small', e.errore ? 'male' : '', e.errore ? e.errore[0].toUpperCase() + e.errore.slice(1) + '.'
+      : [n === 1 ? 'un articolo' : n && n + ' articoli', m.singoli ? 'un prezzo per ogni articolo' : m.calo ? `compro a −${m.calo}%` : 'max ' + euro(m.prezzo_max), venditori(m.venditori), 'spedizione max ' + euro(m.spedizione_max),
+         e.acquisti_max && (e.finita ? `limite di ${e.acquisti_max === 1 ? 'un acquisto' : e.acquisti_max + ' acquisti'} raggiunto` : `acquisti ${e.ordini || 0} su ${e.acquisti_max}`),
+         e.finita ? '' : e.ora ? 'letta alle ' + new Date(e.ora * 1000).toLocaleTimeString('it-IT') + (e.completa ? '' : ', non tutta') : S.modo ? 'la leggo tra poco' : 'la leggo quando premi Avvia'].filter(Boolean).join(' · ')));
+    if (senza) t.append(el('small', 'attento', senza === 1 ? ' Un articolo aspetta il prezzo.' : ` ${senza} articoli aspettano il prezzo.`));
+    if (n) { const b = el('button', 'prezzi', 'Prezzi'); b.onclick = () => apriPrezzi(e); t.after(b); r.append(t, b); } else r.append(t);
+    r.append(icona('matita', 'Modifica i limiti della lista', () => apriProdotto(null, e)), icona('cestino', 'Scollega la lista', () => chiedi({titolo: 'Scollegare la lista?', ok: 'Scollega',
+      testo: 'Tolgo anche i suoi articoli, tranne quelli già ordinati. La lista su Amazon non cambia.', fai: () => manda('elenco', {azione: 'scollega', id: e.id})})));
+    return r;
+  }));
+}
+
+const caccio = () => S.keepa.acceso || S.keepa.cerca_acceso;
+function caccia() {
+  const k = S.keepa, r = k.ricerche, p = $('#k-stato'), ora = t => new Date(t * 1000).toLocaleTimeString('it-IT', {hour: '2-digit', minute: '2-digit'}), lavora = S.modo === 'prova' || S.modo === 'reale';
+  $('#b-keepa').textContent = caccio() ? 'Regola' : 'Attiva'; const guasto = k.acceso && k.errore || k.cerca_acceso && r.errore; p.classList.toggle('male', !!guasto);
+  p.textContent = guasto || (!caccio() ? 'Spenti. Scrivi cosa cercare e seguo centinaia di articoli insieme.' : [`Articoli da ${euro(k.valore_min)}${k.valore_max ? ' a ' + euro(k.valore_max) : ' in su'}, calo di almeno il ${k.sconto}%, spendo fino a ${euro(k.massimo)}. Presi oggi: ${k.oggi} su ${k.al_giorno}.`,
+    k.cerca_acceso && `${k.cerca.length === 1 ? 'Una ricerca' : k.cerca.length + ' ricerche'}, ${r.conosciuti} prezzi in memoria, ${r.pronti} da almeno un giorno.`,
+    k.cerca_acceso && lavora && (r.ultimo ? `Ultimo giro alle ${ora(r.ultimo)}, in ${durata(r.durata_giro)}.` : 'Primo giro in corso…'),
+    k.acceso && lavora && (k.ultimo ? `Keepa: ultima ricerca alle ${ora(k.ultimo)}.` : 'Keepa: prima ricerca in corso…')].filter(Boolean).join(' '));
+  $('#dk-chiave').textContent = k.chiave ? 'Collegato.' + (k.ritmo ? ` Con il tuo abbonamento cerca ogni ${durata(k.ritmo)}.` : '') : 'Serve la chiave API, inclusa negli abbonamenti a pagamento: la trovi su keepa.com/api.';
+  $('#dk-collega').textContent = k.chiave ? 'Scollega' : 'Collega'; $('#dk-spegni').hidden = !caccio(); $('#dk-collega').hidden = remoto;
+  $('#dk-ok').textContent = caccio() ? 'Salva' : 'Salva e accendi'; $('#dk-usa').disabled = !k.chiave; if (!k.chiave) $('#dk-usa').checked = false;
+}
+
+function disegna() {
+  document.body.dataset.modo = S.modo;
+  frase();
+  const fermo = !S.modo;
+  document.querySelectorAll('#modi input').forEach(i => { i.disabled = !fermo; if (S.modo && S.modo !== 'accesso') i.checked = i.value === S.modo; });
+  const scelto = $('#modi input:checked').value;
+  $('#spiega').textContent = SPIEGA[scelto];
+  const via = $('#via');
+  via.textContent = fermo ? 'Avvia' : S.fermando ? 'Mi fermo…' : 'Ferma';
+  via.disabled = S.fermando || S.modo === 'accesso'; $('#comandi').dataset.scelto = scelto;
+  $('#b-accedi').disabled = !fermo; $('#b-accedi').hidden = $('#b-auto').hidden = remoto; $('#dal-pc').hidden = !remoto;
+  $('#b-ferma').hidden = fermo || S.modo === 'accesso'; $('#b-ferma').disabled = S.fermando; $('#b-ferma').textContent = S.fermando ? 'Mi fermo…' : 'Ferma';
+  $('meta[name=theme-color]').content = getComputedStyle($('header')).backgroundColor;
+  $('#b-auto').textContent = 'Accesso automatico: ' + (S.automatico ? 'acceso' : 'spento');
+  $('#da-dimentica').hidden = !S.automatico; $('#da-salva').textContent = S.automatico ? 'Cambia password' : 'Salva password';
+  $('#speso').textContent = euro(S.speso); $('#su').textContent = 'su ' + euro(S.spesa_massima);
+  $('#barra').style.width = (S.spesa_massima ? Math.min(100, S.speso / S.spesa_massima * 100) : 0) + '%';
+  ritmo(); caccia(); canali(); elenchi(); lista();
+  const acc = $('#d-accesso');
+  if (S.modo === 'accesso' && !acc.open) acc.showModal(); else if (S.modo !== 'accesso' && acc.open) acc.close();
+}
+
+function eventi(nuovi, primo) {
+  const r = $('#registro');
+  for (const e of nuovi) {
+    const li = el('li', e.tipo); li.append(el('time', '', e.ora), el('span', '', e.testo)); r.prepend(li);
+    if (!primo && e.tipo !== 'vecchio' && (e.tipo === 'avviso' || e.tipo === 'errore') && document.body.dataset.pagina !== 'diario') $('nav [data-vai=diario]').classList.add('nuovo');
+    if (!primo && (e.tipo === 'avviso' || e.tipo === 'errore')) avvisa(e.testo, e.tipo === 'errore' || /RIFIUTATO|Interrotto|Errore/.test(e.testo));
+  }
+  while (r.children.length > 300) r.lastChild.remove();
+}
+
+function avvisa(testo, male) {
+  const a = el('div', 'avviso-su' + (male ? ' male' : ''), testo), b = el('button', '', '×');
+  b.setAttribute('aria-label', 'Chiudi avviso'); b.onclick = () => a.remove(); a.append(b);
+  $('#avvisi').append(a); while ($('#avvisi').children.length > 4) $('#avvisi').firstChild.remove();
+  suona();
+}
+let audio;
+addEventListener('pointerdown', () => { audio ??= new AudioContext(); });
+function suona() {
+  if (!audio) return;
+  [660, 880].forEach((f, i) => { const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime + i * .16;
+    o.frequency.value = f; g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(.12, t + .02); g.gain.exponentialRampToValueAtTime(.0001, t + .28);
+    o.connect(g).connect(audio.destination); o.start(t); o.stop(t + .3); });
+}
+
+let inCorso = null;
+function aggiorna() { return inCorso ??= (async () => {
+  try {
+    const r = await fetch('/api/stato?da=' + ultimo, {headers: {'X-Chiave': CHIAVE}, signal: AbortSignal.timeout(10000)});
+    if (r.status === 403) return location.reload();   // programma riavviato: chiave nuova
+    const d = await r.json(), primo = avvio === null;
+    if (!primo && d.avvio !== avvio) return location.reload();
+    avvio = d.avvio; scarto = d.ora - Date.now() / 1000; S = d;
+    if (d.eventi.length) { ultimo = d.eventi.at(-1).id; eventi(d.eventi, primo); }
+    mancati = 0; $('#spento').hidden = true; disegna();
+  } catch { if (++mancati > 1 || !S) $('#spento').hidden = false; }   // un colpo a vuoto capita, col telefono
+})().finally(() => { inCorso = null; }); }
+(async function giro() { await aggiorna(); setTimeout(giro, 1000); })();
+document.addEventListener('visibilitychange', () => { if (!document.hidden) aggiorna(); });
+
+/* ---------- finestre ---------- */
+const prova = async f => { try { await f(); } catch (e) { avvisa(e.message, true); } };
+document.querySelectorAll('[data-chiudi]').forEach(b => b.onclick = () => b.closest('dialog').close());
+function apri(id, valori, invia) {
+  const d = $(id), f = d.querySelector('form'), err = d.querySelector('.sbaglio');
+  err.textContent = '';
+  for (const [k, v] of Object.entries(valori)) { const c = f.elements[k]; if (c.type === 'checkbox') c.checked = v; else c.value = v; }
+  f.onsubmit = async ev => { ev.preventDefault(); err.textContent = '';
+    try { await invia(Object.fromEntries(new FormData(f)), f); d.close(); } catch (e) { err.textContent = e.message; } };
+  d.showModal();
+}
+function apriPrezzi(e) {
+  const m = e.limiti, regola = m.singoli ? 'nessuno' : m.calo ? `−${m.calo}%` : cifra(m.prezzo_max), prima = {};
+  $('#dz-testo').textContent = (m.singoli ? 'Scrivi quanto vuoi pagare al massimo per un pezzo. Se lasci vuoto, l\'articolo non viene comprato.' : 'Scrivi un massimo solo dove vuoi un prezzo diverso. Se lasci vuoto vale la regola della lista.')
+    + (S.modo === 'reale' ? ' La modalità reale è accesa: ciò che costa già meno viene comprato subito.' : '');
+  $('#dz-righe').replaceChildren(...S.prodotti.filter(p => p.elenco === e.id && (p.stato === 'attivo' || p.stato === 'sospeso')).map(p => {
+    const r = el('label'), i = el('input'), nome = el('span', '', p.nome); nome.title = p.nome;
+    i.name = p.asin; i.inputMode = 'decimal'; i.autocomplete = 'off'; i.placeholder = regola; i.value = prima[p.asin] = p.proprio ? cifra(p.prezzo_max) : '';
+    r.append(nome, el('small', '', p.visto && p.visto.prezzo ? 'ora ' + euro(p.visto.prezzo) : p.visto ? 'non disponibile' : 'prezzo non ancora letto'), i); return r;
+  }));
+  apri('#d-prezzi', {}, d => { const nuovi = Object.fromEntries(Object.entries(d).filter(([x, v]) => v.trim() !== prima[x])); return Object.keys(nuovi).length ? manda('elenco', {azione: 'prezzi', id: e.id, prezzi: nuovi}) : null; });
+}
+function apriProdotto(p, e) {
+  $('#d-prodotto [value=singoli]').disabled = false;
+  const v = p || e && e.limiti, regola = !v || v.venditori === 'amazon' ? '' : v.venditori === 'qualsiasi' ? '*' : v.venditori[0].toLowerCase() === 'amazon' ? 'anche' : 'nomi', conNomi = r => r === 'nomi' || r === 'anche', sel = $('#d-prodotto select[name=regola]');
+  $('#dp-titolo').textContent = e ? 'Limiti della lista' : p ? 'Modifica i limiti' : 'Aggiungi'; $('#dp-ok').textContent = v ? 'Salva' : 'Aggiungi';
+  $('#dp-link').hidden = !!v; $('#dp-reale').hidden = S.modo !== 'reale';
+  const tipo = $('#d-prodotto select[name=tipo]'); $('#dp-tipo').hidden = !!p;
+  tipo.onchange = () => { const c = !p && tipo.value === 'calo', s = !p && tipo.value === 'singoli'; $('#dp-calo').hidden = !c; $('#dp-euro').hidden = c || s; $('#dp-singoli').hidden = !s; };
+  const link = $('#d-prodotto textarea'); link.oninput = () => { const l = /wishlist/i.test(link.value), o = tipo.querySelector('[value=singoli]'); $('#dp-acquisti').hidden = !l; o.hidden = o.disabled = !l; if (!l && tipo.selectedIndex < 0 || !l && tipo.value === 'singoli') { tipo.value = 'euro'; tipo.onchange(); } };
+  sel.onchange = () => { $('#dp-nomi').hidden = !conNomi(sel.value); };
+  apri('#d-prodotto', {link: e ? 'https://www.amazon.it/hz/wishlist/ls/' + e.id : '', tipo: e && e.limiti.singoli ? 'singoli' : e && e.limiti.calo ? 'calo' : 'euro', acquisti_max: e ? e.acquisti_max || '' : '1', calo: e && e.limiti.calo || '50', prezzo_max: v && v.prezzo_max ? cifra(v.prezzo_max) : '', spedizione_max: v ? cifra(v.spedizione_max) : '0', quantita: String(v ? v.quantita : 1), regola, nomi: conNomi(regola) ? v.venditori.slice(regola === 'anche' ? 1 : 0).join(', ') : ''},
+    async d => { if (conNomi(d.regola) && !d.nomi.trim()) throw new Error('Scrivi almeno un venditore.');
+      const r = await manda('prodotto', {azione: p ? 'modifica' : 'aggiungi', asin: p?.asin, link: d.link, acquisti_max: d.acquisti_max, singoli: !p && d.tipo === 'singoli', calo: !p && d.tipo === 'calo' ? d.calo || '-' : '', prezzo_max: d.prezzo_max, spedizione_max: d.spedizione_max, quantita: d.quantita, venditori: d.regola === 'nomi' ? d.nomi : d.regola === 'anche' ? 'Amazon, ' + d.nomi : d.regola});
+      if (r.saltati) avvisa(`Aggiunti ${r.aggiunti} prodotti, saltati ${r.saltati}: già in lista o link non riconosciuti.`); });
+  sel.onchange(); tipo.onchange(); link.oninput();
+}
+function chiedi({titolo, testo, ok, fai}) {
+  $('#dc-titolo').textContent = titolo; $('#dc-testo').textContent = testo; $('#dc-testo').style.whiteSpace = 'pre-line'; $('#dc-ok').textContent = ok;
+  apri('#d-conferma', {}, fai);
+}
+document.querySelectorAll('#modi input').forEach(i => i.onchange = () => S && disegna());
+for (const i of ['#cerca', '#mostra', '#ordina']) $(i).oninput = () => S && lista();
+$('#b-aggiungi').onclick = () => S && apriProdotto();
+$('#b-accedi').onclick = () => prova(() => manda('accedi'));
+$('#b-notifiche').onclick = () => { if (!S) return; $('#d-notifiche .sbaglio').textContent = ''; canali(); $('#d-notifiche').showModal(); };
+$('#d-notifiche').addEventListener('close', () => { if (S.notifiche.abbina.codice) prova(() => manda('notifiche', {azione: 'annulla'})); });
+async function canale(b, dati, dire) { const err = $('#d-notifiche .sbaglio'); b.disabled = true; err.textContent = dire || '';
+  try { await manda('notifiche', dati); err.textContent = ''; return true; } catch (x) { err.textContent = x.message; } finally { b.disabled = false; canali(); } }
+for (const n of ['telegram', 'discord']) {
+  $('#dn-' + n).onclick = ev => { const via = S.notifiche[n].proprio; canale(ev.currentTarget, {azione: via ? 'scollega' : 'collega', canale: n}, via ? '' : 'Incolla nella finestra di Windows che si apre.'); };
+  $('#dn-' + n + '-si').onchange = ev => canale(ev.currentTarget, {azione: 'accendi', canale: n, valore: ev.currentTarget.checked});
+}
+$('#d-notifiche form').onsubmit = async e => { e.preventDefault(); if (await canale($('#dn-prova'), {azione: 'prova'}, 'Invio…')) $('#d-notifiche .sbaglio').textContent = 'Inviata: controlla i canali accesi.'; };
+function limiti(perche) { apri('#d-limiti', {spesa: cifra(S.spesa_massima), intervallo: S.intervallo}, d => manda('impostazioni', d)); if (perche) $('#d-limiti .sbaglio').textContent = perche; }
+$('#b-limiti').onclick = () => S && limiti();
+$('#b-auto').onclick = () => { $('#d-auto .sbaglio').textContent = ''; $('#d-auto').showModal(); };
+$('#da-dimentica').onclick = () => prova(async () => { await manda('password', {azione: 'dimentica'}); $('#d-auto').close(); });
+$('#d-auto form').onsubmit = async e => { e.preventDefault(); const b = $('#da-salva'), err = $('#d-auto .sbaglio'); b.disabled = true; err.textContent = 'Scrivila nella finestra di Windows che si apre.';
+  try { await manda('password', {azione: 'salva'}); err.textContent = ''; if (S.automatico) $('#d-auto').close(); } catch (x) { err.textContent = x.message; } b.disabled = false; };
+$('#b-keepa').onclick = () => { if (!S) return; const k = S.keepa;
+  apri('#d-keepa', {sconto: k.sconto, valore_min: cifra(k.valore_min), valore_max: k.valore_max ? cifra(k.valore_max) : '', massimo: cifra(k.massimo), spedizione: cifra(k.spedizione), al_giorno: k.al_giorno, parole: k.parole, escludi: k.escludi, cerca: k.cerca.join('\n'), venditori: k.venditori, simili: k.simili, usa_keepa: k.acceso}, (d, f) => manda('keepa', {...d, usa_keepa: f.elements.usa_keepa.checked})); };
+$('#dk-spegni').onclick = () => prova(async () => { await manda('keepa', {acceso: false}); $('#d-keepa').close(); });
+$('#dk-collega').onclick = async ev => { const b = ev.currentTarget, err = $('#d-keepa .sbaglio'); b.disabled = true; err.textContent = S.keepa.chiave ? '' : 'Scrivi la chiave nella finestra di Windows che si apre.';
+  try { await manda('keepa_chiave', {azione: S.keepa.chiave ? 'dimentica' : 'salva'}); err.textContent = ''; } catch (x) { err.textContent = x.message; } b.disabled = false; };
+$('#d-accesso').addEventListener('cancel', e => e.preventDefault());
+$('#d-accesso form').onsubmit = e => { e.preventDefault(); prova(() => manda('accesso_fatto')); };
+$('#via').onclick = () => {
+  if (!S) return;
+  if (S.modo) return prova(() => manda('ferma'));
+  const modo = $('#modi input:checked').value, attivi = S.prodotti.filter(p => p.stato === 'attivo');
+  if (!attivi.length && !((caccio() || S.elenchi.length) && modo !== 'cassa')) return avvisa('Nessun prodotto attivo: aggiungine uno o riattivalo.', true);
+  if (modo === 'prova') return prova(() => manda('avvia', {modo}));
+  if (modo === 'cassa') return apri('#d-cassa', {spesa: cifra(S.spesa_massima || ''), spento: false}, (d, f) => manda('avvia', {modo, spesa: d.spesa, un_clic_spento: f.elements.spento.checked}));
+  if (S.spesa_massima <= S.speso) return limiti('Prima imposta una spesa massima più alta di quanto già ordinato: ' + euro(S.speso) + '.');
+  prova(() => manda('avvia', {modo}));
+};
+
+/* ---------- telefono: schede ---------- */
+const altezze = {};
+function vai(pagina) {
+  const b = document.body; altezze[b.dataset.pagina] = scrollY; b.dataset.pagina = pagina;
+  document.querySelectorAll('nav button').forEach(x => { if (x.dataset.vai === pagina) x.setAttribute('aria-current', 'page'); else x.removeAttribute('aria-current'); });
+  if (pagina === 'diario') $('nav [data-vai=diario]').classList.remove('nuovo');
+  scrollTo(0, altezze[pagina] || 0);
+}
+document.querySelectorAll('nav button').forEach(b => b.onclick = () => b.dataset.vai === document.body.dataset.pagina ? scrollTo({top: 0, behavior: 'smooth'}) : vai(b.dataset.vai));
+$('#b-ferma').onclick = () => prova(() => manda('ferma'));
+function adatta() { (stretto.matches ? $('#guida') : $('header')).append($('#conto')); righe.clear(); if (S) disegna(); }
+stretto.onchange = adatta; adatta();
+
+/* ---------- radar: più vicino al centro = più vicino all'acquisto ---------- */
+const tela = $('#tela'), g = tela.getContext('2d'), calmo = matchMedia('(prefers-reduced-motion:reduce)');
+const posto = {}; let giroA = -Math.PI / 2, prec = 0;
+function radar(t) {
+  requestAnimationFrame(radar);
+  const dt = Math.min(.1, (t - prec) / 1000); prec = t;
+  const w = tela.clientWidth, h = tela.clientHeight, dpr = devicePixelRatio || 1;
+  if (!w || !h || !S) return;
+  if (tela.width !== Math.round(w * dpr) || tela.height !== Math.round(h * dpr)) { tela.width = Math.round(w * dpr); tela.height = Math.round(h * dpr); }
+  g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
+  const st = getComputedStyle(document.body), col = n => st.getPropertyValue(n).trim(), acceso = S.modo && S.modo !== 'accesso';
+  const cx = w / 2, cy = h / 2, R = Math.min(w, h) / 2 - 9, testo = col('--testo'), vivo = col('--vivo'), sfondo = col(stretto.matches ? '--fondo' : '--piano');
+  if (R < 40) return;
+
+  g.lineWidth = 1; g.strokeStyle = col('--linea');
+  for (const f of [.62, .8, 1]) { g.beginPath(); g.arc(cx, cy, R * f, 0, 7); g.stroke(); }
+  g.strokeStyle = col('--bordo'); for (let i = 0; i < 60; i++) { const a = i * Math.PI / 30, k = i % 5 ? 3 : 6; g.beginPath(); g.moveTo(cx + Math.cos(a) * R, cy + Math.sin(a) * R); g.lineTo(cx + Math.cos(a) * (R - k), cy + Math.sin(a) * (R - k)); g.stroke(); }
+  if (acceso) {
+    if (!calmo.matches) giroA += dt * (S.fase === 'attesa' ? .7 : 2.4);
+    const c = g.createConicGradient(giroA - 1.1, cx, cy); c.addColorStop(0, 'transparent'); c.addColorStop(1.1 / (2 * Math.PI), vivo); c.addColorStop(1.1 / (2 * Math.PI) + .0001, 'transparent');
+    g.globalAlpha = .2; g.fillStyle = c; g.beginPath(); g.arc(cx, cy, R, 0, 7); g.fill(); g.globalAlpha = 1;
+  }
+  /* bordo: tempo che manca al prossimo controllo */
+  const resta = S.prossimo ? Math.max(0, S.prossimo - Date.now() / 1000 - scarto) : 0;
+  if (acceso && resta) { g.strokeStyle = vivo; g.lineWidth = 4; g.beginPath(); g.arc(cx, cy, R + 4, -Math.PI / 2, -Math.PI / 2 + 2 * Math.PI * Math.min(1, resta / S.durata)); g.stroke(); }
+
+  const toni = {ok: '--ok', male: '--male', attento: '--attento'}, n = S.prodotti.length, punto = n > 40 ? 3 : n > 15 ? 4 : 5;
+  S.prodotti.forEach((p, i) => {
+    const l = lettura(p), a = -Math.PI / 2 + .6 + i * 2 * Math.PI / Math.max(n, 1);
+    const r0 = posto[p.asin] ?? 1, rr = posto[p.asin] = calmo.matches ? l.r : r0 + (l.r - r0) * Math.min(1, dt * 3);
+    const x = cx + Math.cos(a) * R * rr, y = cy + Math.sin(a) * R * rr;
+    const buono = l.tono === 'ok', c = toni[l.tono] ? col(toni[l.tono]) : l.tono === 'vivo' ? vivo : p.visto && p.visto.vendibile ? testo : col('--bordo');
+    if (acceso && S.asin === p.asin && !calmo.matches) { const k = (t / 900) % 1; g.strokeStyle = vivo; g.globalAlpha = 1 - k; g.lineWidth = 2; g.beginPath(); g.arc(x, y, punto + k * 16, 0, 7); g.stroke(); g.globalAlpha = 1; }
+    g.globalAlpha = p.stato === 'sospeso' ? .45 : 1; g.fillStyle = c; g.beginPath(); g.arc(x, y, buono ? punto + 2 : punto, 0, 7); g.fill(); g.globalAlpha = 1;
+    g.lineWidth = 1.5; g.strokeStyle = sfondo; g.stroke();
+    if (S.prioritari.includes(p.asin)) { g.strokeStyle = c; g.lineWidth = 2; g.beginPath(); g.arc(x, y, punto + 5, 0, 7); g.stroke(); }
+  });
+
+  /* centro */
+  g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = testo;
+  const tempo = resta && acceso, sec = Math.ceil(resta), grande = !acceso ? (S.modo ? 'accesso' : 'fermo') : tempo ? (sec < 100 ? String(sec) : Math.ceil(sec / 60) + '′') : {acquisto: 'cassa', password: 'chiave', controllo: 'cerco', lista: 'cerco'}[S.fase] || '…';
+  g.font = `600 ${tempo ? 46 : 21}px ${col('--cifre')}`; g.fillText(grande, cx, tempo ? cy - 6 : cy);
+  if (tempo) { g.font = '400 13px ' + col('--ui'); g.fillStyle = col('--fioco'); g.fillText(sec < 100 ? 'secondi' : 'minuti', cx, cy + 26); }
+}
+requestAnimationFrame(radar);
+</script>
+</body>
+</html>

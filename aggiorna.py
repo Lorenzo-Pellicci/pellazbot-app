@@ -1,0 +1,123 @@
+"""Aggiornamento automatico: a ogni accensione prende l'ultima versione pubblicata su GitHub.
+
+Non tocca mai la cartella `dati`, tranne la propria copia di riserva. Non lavora nella cartella di sviluppo, dove c'è `.git`.
+Se la versione nuova non si accende, PELLAZBOT.pyw rimette quella di prima e non la riprova.
+"""
+from __future__ import annotations
+
+import io
+import json
+import os
+import re
+import shutil
+import urllib.request
+import zipfile
+from pathlib import Path
+
+DEPOSITO = "Lorenzo-Pellicci/pellazbot-app"   # pubblico: contiene solo il programma
+ULTIMA = f"https://api.github.com/repos/{DEPOSITO}/commits/main"
+ZIP = f"https://codeload.github.com/{DEPOSITO}/zip/"
+PESO_MASSIMO = 5_000_000
+AMMESSI = re.compile(r"(programma/)?[A-Za-z0-9_-]+\.(py|pyw|html|cmd|md|png|ico)")
+SERVONO = {"acquisti.py", "hud.py", "hud.html", "keepa.py", "ricerche.py", "aggiorna.py", "programma/PELLAZBOT.pyw", "programma/pellazbot.ico"}
+
+
+def _scarica(url: str, attesa: int, **intestazioni) -> bytes:
+    with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "aggiornamento", **intestazioni}), timeout=attesa) as r:
+        dati = r.read(PESO_MASSIMO + 1)
+    if len(dati) > PESO_MASSIMO:
+        raise ValueError("file troppo grande")
+    return dati
+
+
+def _versione(cartella: Path) -> dict:
+    try:
+        d = json.loads((cartella / "dati" / "versione.json").read_text(encoding="utf-8"))
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _segna(cartella: Path, **k) -> None:
+    f = cartella / "dati" / "versione.json"
+    f.parent.mkdir(exist_ok=True)
+    f.write_text(json.dumps({**_versione(cartella), **k}), encoding="utf-8")
+
+
+def nuova(cartella: Path) -> str:
+    """Il codice della versione da installare, vuoto se non ce n'è."""
+    if (cartella / ".git").exists():
+        return ""
+    sha = _scarica(ULTIMA, 5, Accept="application/vnd.github.sha").decode("ascii", "replace").strip()
+    v = _versione(cartella)
+    return sha if re.fullmatch(r"[0-9a-f]{40}", sha) and sha not in (v.get("attuale"), v.get("scartata")) else ""
+
+
+def apri(pacco: bytes) -> dict[str, bytes]:
+    """I file del programma contenuti nello ZIP. ValueError se manca qualcosa o se il codice è rovinato."""
+    file, peso = {}, 0
+    with zipfile.ZipFile(io.BytesIO(pacco)) as z:
+        for i in z.infolist():
+            nome = i.filename.partition("/")[2]   # GitHub mette tutto in una cartella
+            if not AMMESSI.fullmatch(nome):
+                continue
+            peso += i.file_size
+            if peso > PESO_MASSIMO:
+                raise ValueError("file troppo grande")
+            file[nome] = z.read(i)
+    if SERVONO - file.keys():
+        raise ValueError("versione incompleta")
+    for nome, dati in file.items():
+        if nome.endswith((".py", ".pyw")):
+            try:
+                compile(dati, nome, "exec")
+            except SyntaxError:
+                raise ValueError("versione rovinata") from None
+    return file
+
+
+def _scrivi(f: Path, dati: bytes) -> None:
+    f.parent.mkdir(parents=True, exist_ok=True)
+    tmp = f.with_name(f.name + ".nuovo")
+    tmp.write_bytes(dati)
+    os.replace(tmp, f)
+
+
+def _rimetti(cartella: Path) -> None:
+    prima = cartella / "dati" / "precedente"
+    for f in prima.rglob("*"):
+        if f.is_file():
+            _scrivi(cartella / f.relative_to(prima), f.read_bytes())
+
+
+def installa(cartella: Path, file: dict[str, bytes], sha: str) -> None:
+    prima = cartella / "dati" / "precedente"
+    shutil.rmtree(prima, ignore_errors=True)
+    for nome in file:
+        if (cartella / nome).exists():
+            _scrivi(prima / nome, (cartella / nome).read_bytes())
+    try:
+        for nome, dati in file.items():
+            _scrivi(cartella / nome, dati)
+    except OSError:
+        _rimetti(cartella)
+        raise
+    _segna(cartella, attuale=sha, prima=_versione(cartella).get("attuale", ""))
+
+
+def torna(cartella: Path) -> None:
+    """La versione appena installata non si accende: rimetto quella di prima."""
+    _rimetti(cartella)
+    v = _versione(cartella)
+    _segna(cartella, attuale=v.get("prima", ""), scartata=v.get("attuale", ""))
+
+
+def prova(cartella: Path) -> bool:
+    """Vero se ha installato una versione nuova. Senza internet, o se qualcosa non va, resta quella che c'è."""
+    try:
+        sha = nuova(cartella)
+        if sha:
+            installa(cartella, apri(_scarica(ZIP + sha, 30)), sha)
+        return bool(sha)
+    except (OSError, ValueError, zipfile.BadZipFile):
+        return False

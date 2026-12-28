@@ -1,0 +1,1631 @@
+"""PELLAZBOT: controlla prodotti esauriti e li compra quando tornano disponibili.
+
+Regole fisse:
+  - parte sempre in PROVA: compra solo se scegli la modalità reale;
+  - un solo ordine per prodotto, finché non lo riattivi tu. Prima di ordinare lo scrive su disco: se il programma si chiude a metà, non riprova;
+  - controlla prezzo e venditore sulla pagina, poi di nuovo il TOTALE alla cassa. Se non riesce a leggerlo, non ordina;
+  - non conosce le carte. La password la usa solo se la salvi tu (accesso automatico): resta cifrata da Windows su
+    questo PC e viene scritta solo nella pagina di accesso di Amazon;
+  - non aggira CAPTCHA o controlli: si ferma e ti avvisa.
+
+Controlla e compra con un browser invisibile. A ordine fatto (o incerto) scrive su Telegram.
+L'interfaccia è hud.py; questo file da solo offre il menu testuale di riserva.
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+import socket
+import sys
+import threading
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from pathlib import Path
+
+from playwright.sync_api import Error as PWError
+from playwright.sync_api import sync_playwright
+
+import keepa
+import ricerche
+
+BASE = "https://www.amazon.it"
+DATI = Path(__file__).resolve().parent / "dati"
+INTERVALLO_MIN = 30        # secondi: sotto questo valore non si scende (sotto i 60 Amazon può chiedere più CAPTCHA)
+INTERVALLO_MAX = 86400
+INTERVALLO_PRIORITARIO = 15
+MAX_PRIORITARI = 2
+PAUSA_TRA_PRODOTTI = 2     # secondi tra un controllo e il successivo, qualunque sia il prodotto
+ATTESA_CASSA = 45          # secondi per riconoscere la pagina della cassa
+ATTESA_UTENTE = 600        # secondi per scrivere password o codice nella finestra
+AVVISO_DOPO = 10           # secondi senza conferma dopo i quali ti scrive comunque
+ATTESA_CONFERMA = 300      # secondi per la conferma dell'ordine (anche approvazione della banca)
+PORTA_BLOCCO = 51874       # impedisce di avviare due copie insieme
+TG_API = "https://api.telegram.org"
+DISCORD = "https://discord.com"
+AGENTE_DISCORD = "DiscordBot (local, 1.0)"   # Discord rifiuta i programmi che non si presentano così
+TG_CHAT = Path.home() / ".jarvis-hud" / "telegram.json"  # bot e chat di Jarvis, se ci sono: solo letti
+
+PREDEFINITE = {"intervallo": 90, "spesa_massima_totale": 0.0, "prodotti": []}
+
+MAX_ELENCHI = 3            # Liste dei desideri collegate
+MAX_ARTICOLI = 200         # articoli letti da ogni lista
+RIPASSO = 3600             # ogni quanto apro comunque la pagina di un articolo che la lista tiene già d'occhio
+RITMO_RICERCHE = 120       # secondi almeno tra due giri di ricerche, qualunque sia l'intervallo dei prodotti
+RIPROVA_LISTA = 120        # nei limiti secondo la lista ma non comprabile (per esempio altro venditore): riguardo la pagina dopo
+
+# Usati dall'HUD, che gira nello stesso programma
+FERMA = threading.Event()        # chiesto di fermarsi: vale tra un controllo e l'altro, mai a metà di un ordine
+SERRATURA = threading.RLock()    # modifiche alla lista da HUD e motore insieme
+STATO = {"fase": "fermo", "asin": "", "prossimo": 0.0, "durata": 1.0}   # fermo | controllo | acquisto | password | attesa
+VISTO: dict[str, dict] = {}      # ultimo controllo di ogni prodotto
+LISTE: dict[str, dict] = {}      # ultima lettura di ogni Lista dei desideri
+ASCOLTA: list = []               # funzioni che ricevono ogni riga del registro
+POPUP = True                     # finestrelle di Windows (l'HUD mostra gli avvisi da sé)
+_MEMORIA: dict = {}
+
+
+# --------------------------------------------------------------------------- dati
+
+def leggi() -> dict:
+    """Sempre lo stesso oggetto: le modifiche fatte dall'HUD valgono subito anche per il motore già avviato."""
+    with SERRATURA:
+        f = DATI / "prodotti.json"
+        if _MEMORIA.get("file") != f:
+            letto, rovinato = {}, False
+            if f.exists():
+                letto = _json_valido(f)
+                if letto is None:
+                    letto, rovinato = _json_valido(DATI / COPIA), True
+                if letto is None:  # ripartire da zero dimenticherebbe gli ordini già fatti
+                    raise RuntimeError("dati/prodotti.json è rovinato e non c'è una copia leggibile.")
+            _MEMORIA.update(file=f, conf={**json.loads(json.dumps(PREDEFINITE)), **letto})
+            if rovinato:
+                f.replace(DATI / "prodotti.rovinato.json")
+                salva(_MEMORIA["conf"])
+                registra("La lista dei prodotti era rovinata: ho ripreso la copia di sicurezza.")
+        return _MEMORIA["conf"]
+
+
+def _json_valido(f: Path) -> dict | None:
+    try:
+        d = json.loads(f.read_text(encoding="utf-8"))
+        return d if isinstance(d, dict) and isinstance(d.get("prodotti", []), list) else None
+    except (OSError, ValueError):
+        return None
+
+
+COPIA = "prodotti.copia.json"
+
+
+def salva(conf: dict) -> None:
+    with SERRATURA:
+        DATI.mkdir(exist_ok=True)
+        testo = json.dumps(conf, ensure_ascii=False, indent=2)
+        for nome in (COPIA, "prodotti.json"):  # prima la copia: così non è mai più vecchia, nemmeno se il PC si spegne qui
+            tmp = DATI / "prodotti.tmp"
+            with tmp.open("w", encoding="utf-8") as f:
+                f.write(testo)
+                f.flush()
+                os.fsync(f.fileno())
+            for giro in range(10):
+                try:
+                    tmp.replace(DATI / nome)
+                    break
+                except PermissionError:  # l'antivirus può tenere aperto il file per un attimo
+                    if giro == 9:
+                        raise
+                    time.sleep(.1)
+        _MEMORIA.update(file=DATI / "prodotti.json", conf=conf)
+
+
+def registra(msg: str) -> None:
+    riga = time.strftime("%d/%m %H:%M:%S  ") + msg
+    print(riga, flush=True)
+    DATI.mkdir(exist_ok=True)
+    with (DATI / "registro.log").open("a", encoding="utf-8") as f:
+        f.write(riga + "\n")
+    for senti in ASCOLTA:
+        senti(msg)
+
+
+def avvisa(msg: str) -> None:
+    """Suono e finestra di Windows, senza fermare il programma."""
+    registra("AVVISO: " + msg)
+    if not POPUP or sys.platform != "win32":
+        return
+
+    def finestra():
+        import ctypes
+        import winsound
+        winsound.MessageBeep(winsound.MB_ICONEXCLAMATION)
+        ctypes.windll.user32.MessageBoxW(0, msg, "PELLAZBOT", 0x40 | 0x40000 | 0x10000)
+    threading.Thread(target=finestra, daemon=True).start()
+
+
+def token_telegram() -> str:
+    val = os.environ.get("TELEGRAM_BOT_TOKEN", "")
+    if not val and sys.platform == "win32":
+        import winreg
+        try:
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, "Environment") as k:
+                val = str(winreg.QueryValueEx(k, "TELEGRAM_BOT_TOKEN")[0])
+        except OSError:
+            pass
+    return val.strip()
+
+
+def conf_canali() -> dict:
+    c = leggi().get("canali", {})
+    return {n: {"acceso": True, "nome": "", **c.get(n, {})} for n in ("telegram", "discord")}
+
+
+def salva_canale(canale: str, **cambi) -> None:
+    with SERRATURA:
+        conf = leggi()
+        conf["canali"] = conf_canali()
+        conf["canali"][canale].update(cambi)
+        salva(conf)
+
+
+def bersaglio_telegram() -> tuple[str, object] | None:
+    """Token e chat: il bot collegato dall'HUD oppure, se non c'è, quello di Jarvis quando è su questo PC."""
+    if segreto_salvato("telegram.bin"):
+        d = json.loads(leggi_segreto("telegram.bin"))
+        return d["token"], d["chat_id"]
+    try:
+        chat = json.loads(TG_CHAT.read_text(encoding="utf-8"))["chat_id"]
+    except (OSError, ValueError, KeyError):
+        return None
+    token = token_telegram()
+    return (token, chat) if token else None
+
+
+def _invia(canale: str, prepara) -> bool:
+    """Fino a tre tentativi. Se non riesce lo scrive nel registro (mai token o indirizzi) e non ferma niente."""
+    errore = ""
+    for giro in range(3):
+        attesa = 2.0
+        try:
+            url, dati, intestazioni = prepara()
+            r = urllib.request.Request(url, json.dumps(dati).encode(), {"Content-Type": "application/json", **intestazioni})
+            with urllib.request.urlopen(r, timeout=15) as risposta:
+                corpo = risposta.read()
+                if risposta.status == 204 or json.loads(corpo or b"{}").get("ok", canale == "Discord"):
+                    return True
+        except urllib.error.HTTPError as e:
+            errore = f"errore {e.code}"
+            if e.code in (400, 401, 403, 404):  # collegamento sbagliato o cancellato: inutile insistere
+                errore += ", ricollega il canale da «Notifiche»"
+                break
+            if e.code == 429:
+                try:
+                    attesa = min(10.0, float(e.headers.get("Retry-After") or 2))
+                except ValueError:
+                    pass
+        except Exception as e:  # la notifica non deve mai disturbare un acquisto
+            errore = type(e).__name__
+        if giro < 2:
+            time.sleep(attesa)
+    registra(f"Notifica {canale} non inviata: {errore or 'rifiutata'}")
+    return False
+
+
+def telegram(msg: str) -> bool:
+    try:
+        dove = bersaglio_telegram()
+    except (OSError, ValueError, KeyError):
+        registra("Notifica Telegram non inviata: collegamento non leggibile, rifallo da «Notifiche».")
+        return False
+    if not dove:
+        return False
+    return _invia("Telegram", lambda: (f"{TG_API}/bot{dove[0]}/sendMessage", {"chat_id": dove[1], "text": msg}, {}))
+
+
+def discord(msg: str) -> bool:
+    if not segreto_salvato("discord.bin"):
+        return False
+    try:
+        d = json.loads(leggi_segreto("discord.bin"))
+        url = f"{DISCORD}/api/webhooks/{d['id']}/{d['token']}"
+    except (OSError, ValueError, KeyError):
+        registra("Notifica Discord non inviata: collegamento non leggibile, rifallo da «Notifiche».")
+        return False
+    return _invia("Discord", lambda: (url, {"content": msg[:1900], "allowed_mentions": {"parse": []}}, {"User-Agent": AGENTE_DISCORD}))
+
+
+def notifica(msg: str) -> list[str]:
+    """Manda il messaggio su tutti i canali accesi, insieme. Restituisce quelli dove è arrivato."""
+    canali, arrivati = conf_canali(), []
+
+    def prova(nome, invia):
+        if invia(msg):
+            arrivati.append(nome)
+    fili = [threading.Thread(target=prova, args=c, daemon=True) for c in (("telegram", telegram), ("discord", discord)) if canali[c[0]]["acceso"]]
+    for f in fili:
+        f.start()
+    for f in fili:
+        f.join()
+    return sorted(arrivati, reverse=True)
+
+
+# --------------------------------------------------------------------------- accesso automatico (facoltativo)
+
+def _dpapi(dati: bytes, cifra: bool) -> bytes:
+    """Cifratura di Windows: si riapre solo con questo utente su questo PC."""
+    import ctypes
+    from ctypes import wintypes
+
+    class Blob(ctypes.Structure):
+        _fields_ = [("n", wintypes.DWORD), ("p", ctypes.POINTER(ctypes.c_char))]
+    dentro, extra, fuori = Blob(len(dati), ctypes.create_string_buffer(dati, len(dati))), Blob(9, ctypes.create_string_buffer(b"PELLAZBOT", 9)), Blob()
+    crypt = ctypes.WinDLL("crypt32", use_last_error=True)
+    f = crypt.CryptProtectData if cifra else crypt.CryptUnprotectData
+    if not f(ctypes.byref(dentro), None, ctypes.byref(extra), None, None, 1, ctypes.byref(fuori)):
+        raise OSError(ctypes.get_last_error(), "cifratura di Windows non riuscita")
+    try:
+        return ctypes.string_at(fuori.p, fuori.n)
+    finally:
+        k = ctypes.WinDLL("kernel32")
+        k.LocalFree.argtypes = [ctypes.c_void_p]
+        k.LocalFree(ctypes.cast(fuori.p, ctypes.c_void_p))
+
+
+def segreto_salvato(nome: str) -> bool:
+    return (DATI / nome).exists()
+
+
+def salva_segreto(nome: str, testo: str) -> None:
+    DATI.mkdir(exist_ok=True)
+    (DATI / nome).write_bytes(_dpapi(testo.encode(), True))
+
+
+def leggi_segreto(nome: str) -> str:
+    return _dpapi((DATI / nome).read_bytes(), False).decode()
+
+
+def password_salvata() -> bool:
+    return segreto_salvato("accesso.bin")
+
+
+def salva_password(testo: str) -> None:
+    salva_segreto("accesso.bin", testo)
+
+
+def dimentica_password() -> None:
+    (DATI / "accesso.bin").unlink(missing_ok=True)
+
+
+def finestra_password(titolo: str = "Password del tuo account Amazon", spiega: str = "Resta cifrata su questo PC e viene usata solo\nquando Amazon la richiede.",
+                      nome: str = "accesso.bin") -> None:
+    """Finestra di Windows per scrivere una password o una chiave: non passa dall'HUD né dal registro."""
+    import tkinter as tk
+    r = tk.Tk()
+    r.title("PELLAZBOT")
+    r.configure(padx=22, pady=18)
+    r.attributes("-topmost", True)
+    r.resizable(False, False)
+    tk.Label(r, text=titolo, font=("Bahnschrift", 13)).pack(anchor="w")
+    tk.Label(r, text=spiega, justify="left", font=("Bahnschrift", 10)).pack(anchor="w", pady=(2, 10))
+    campo = tk.Entry(r, show="•", width=34, font=("Segoe UI", 12))
+    campo.pack()
+
+    def ok(*_):
+        if campo.get().strip():
+            salva_segreto(nome, campo.get() if nome == "accesso.bin" else campo.get().strip())
+            r.destroy()
+    riga = tk.Frame(r)
+    riga.pack(anchor="e", pady=(14, 0))
+    tk.Button(riga, text="Annulla", command=r.destroy, width=10).pack(side="left", padx=6)
+    tk.Button(riga, text="Salva", command=ok, width=10).pack(side="left")
+    r.bind("<Return>", ok)
+    r.bind("<Escape>", lambda _: r.destroy())
+    r.after(150, lambda: (r.lift(), campo.focus_force()))
+    r.mainloop()
+
+
+# --------------------------------------------------------------------------- lettura e regole
+
+def prezzo(testo: str | None) -> float | None:
+    """'1.299,00€' → 1299.0"""
+    m = re.search(r"\d{1,3}(?:[.\s\u00a0]\d{3})+,\d{2}|\d+,\d{2}", testo or "")
+    return float(re.sub(r"[.\s\u00a0]", "", m.group()).replace(",", ".")) if m else None
+
+
+def totale_ordine(testo: str) -> float | None:
+    """Totale scritto alla cassa. Se ne trova di diversi tiene il più alto."""
+    trovati = re.findall(r"Totale\s+(?:dell['’]\s*)?ordine[^\d]{0,40}(\d[\d.\u00a0]*,\d{2})", testo, re.I)
+    valori = [v for v in map(prezzo, trovati) if v is not None]
+    return max(valori) if valori else None
+
+
+def codice(link: str) -> str | None:
+    link = link.strip()
+    m = re.search(r"/(?:dp|gp/product|gp/aw/d)/([A-Z0-9]{10})(?![A-Z0-9])", link, re.I) or \
+        re.fullmatch(r"([A-Z0-9]{10})", link, re.I)
+    return m.group(1).upper() if m else None
+
+
+def codice_elenco(link: str) -> str | None:
+    """Il codice di una Lista dei desideri."""
+    m = re.search(r"/(?:hz|gp)/(?:registry/)?wishlist/(?:ls/|genericItemsPage/)?([A-Z0-9]{10,16})(?![A-Z0-9])", link.strip(), re.I)
+    return m.group(1).upper() if m else None
+
+
+def euro(v: float) -> str:
+    return f"{v:.2f} €".replace(".", ",")
+
+
+LEGGI_PAGINA = """() => {
+  const vis = e => !!e && e.getClientRects().length > 0;
+  const testo = e => e ? (e.innerText || '').trim().replace(/\\s+/g, ' ') : '';
+  const q = (s, r) => (r || document).querySelector(s);
+  const subito = [...document.querySelectorAll('#buy-now-button')].find(vis);
+  const compra = subito || [...document.querySelectorAll('#add-to-cart-button')].find(vis);
+  const box = (compra && compra.closest('.a-accordion-active')) || q('#buybox') || q('#desktop_buybox') || document;
+  const prezzoEl = q('#corePrice_feature_div .a-offscreen', box) || q('.priceToPay', box)
+                || q('#corePrice_feature_div .a-offscreen') || q('#corePriceDisplay_desktop_feature_div .priceToPay');
+  const terzo = q('#sellerProfileTriggerId', box);
+  const venditore = q('#merchantInfoFeature_feature_div', box) || q('#merchant-info', box);
+  const conto = q('#nav-link-accountList');
+  return {
+    titolo: testo(q('#productTitle')).slice(0, 120),
+    asin: (q('#ASIN') || {}).value || '',
+    compra: !!compra,
+    subito: !!subito,  // falso: c'è solo «Aggiungi al carrello»
+    altreOfferte: vis(q('#buybox-see-all-buying-choices')),
+    usato: !!(compra && compra.closest('#usedBuySection, #usedOnlyBuybox, #usedAccordionRow')) || vis(q('#usedOnlyBuybox')),
+    abbonamento: !!(compra && compra.closest('#snsAccordionRowMiddle')),
+    prezzo: prezzoEl ? (prezzoEl.textContent || '').replace(/\\s*,\\s*/g, ',') : '',
+    terzo: testo(terzo),
+    venditore: testo(venditore),
+    testoBox: testo(q('#buybox') || q('#desktop_buybox')).slice(0, 3000),
+    disponibilita: testo(q('#availability')).slice(0, 100),
+    foto: (q('#landingImage') || {}).src || '',
+    ospite: !!conto && /accedi/i.test(testo(conto)),
+  };
+}"""
+
+
+def venditore_ok(p: dict, pag: dict) -> bool:
+    regola = p.get("venditori", "amazon")
+    if regola == "qualsiasi":
+        return True
+    nomi = ["amazon"] if regola == "amazon" else [v.lower() for v in regola]
+    if not pag["terzo"]:  # i venditori terzi hanno sempre il collegamento al profilo, Amazon no
+        return "amazon" in nomi and bool(re.search(r"\bAmazon\b", pag["venditore"]))
+    # un nome può contenere virgole («AGI TECHNOLOGY CO., LTD.»): allora occupa più voci di seguito
+    parti = [x.strip() for x in pag["terzo"].lower().split(",") if x.strip()]
+    return bool(parti) and parti != ["amazon"] and any(nomi[i:i + len(parti)] == parti for i in range(len(nomi)))
+
+
+def valuta(p: dict, pag: dict) -> tuple[bool, str]:
+    """(si può comprare, motivo)"""
+    if not pag["compra"]:
+        return False, "solo altre offerte, da vedere a mano" if pag["altreOfferte"] else "non disponibile"
+    if pag["asin"] and pag["asin"].upper() != p["asin"]:
+        return False, f"Amazon mostra un altro articolo ({pag['asin']})"
+    if pag["usato"]:
+        return False, "disponibile solo usato"
+    if pag["abbonamento"]:
+        return False, "selezionato «Iscriviti e Risparmia», non l'acquisto singolo"
+    if re.search(r"\bPreordina|\bPrenota ora|\bpreordine", pag["testoBox"], re.I):
+        return False, "è un preordine"
+    if re.search(r"1-Click|con 1 clic|un clic\b", pag["testoBox"], re.I):
+        return False, "sull'account è attivo 1-Click: disattivalo, altrimenti non posso controllare il totale"
+    v = prezzo(pag["prezzo"])
+    if v is None:
+        return False, "prezzo non leggibile"
+    if p.get("calo") and not p["prezzo_max"]:
+        return False, "aspetto un prezzo di riferimento dal venditore scelto"
+    if v > p["prezzo_max"]:
+        return False, f"disponibile a {euro(v)}, sopra il massimo di {euro(p['prezzo_max'])}"
+    if not venditore_ok(p, pag):
+        return False, f"venditore non ammesso: {pag['terzo'] or pag['venditore'] or 'sconosciuto'}"
+    return True, f"disponibile a {euro(v)}"
+
+
+def fissa_massimo(p: dict, pag: dict) -> bool:
+    """Prodotto aggiunto con «cala di almeno N%»: il primo prezzo visto dal venditore giusto diventa il riferimento."""
+    v = prezzo(pag["prezzo"])
+    if not p.get("calo") or p["prezzo_max"] or not pag["compra"] or not v or pag["usato"] or pag["abbonamento"] \
+            or pag["asin"] and pag["asin"].upper() != p["asin"] or not venditore_ok(p, pag):
+        return False
+    p["base"], p["prezzo_max"] = v, round(v * (1 - p["calo"] / 100), 2)
+    return True
+
+
+def senza_prezzo(p: dict) -> bool:
+    """Articolo di una lista «un prezzo per ogni articolo» a cui manca ancora il massimo: non lo compro e non apro la sua pagina."""
+    return not p["prezzo_max"] and not p.get("calo")
+
+
+def limite_cassa(p: dict) -> float:
+    return p["prezzo_max"] * p.get("quantita", 1) + p.get("spedizione_max", 0)
+
+
+ORDINATI = ("acquistato", "da_verificare", "non_pagato", "in_corso")
+
+
+def speso(conf: dict) -> float:
+    """Ordini fatti, compresi quelli da verificare e quelli precedenti di un prodotto riattivato."""
+    return sum(p.get("gia_speso", 0) + ((p.get("totale") or 0) if p["stato"] in ORDINATI else 0) for p in conf["prodotti"])
+
+
+def elenco_di(conf: dict, p: dict) -> dict | None:
+    return next((e for e in conf.get("elenchi", []) if e["id"] == p.get("elenco")), None)
+
+
+def completata(e: dict | None) -> bool:
+    """Vero se dalla lista sono già partiti tutti gli acquisti permessi."""
+    return bool(e and e.get("acquisti_max")) and e.get("ordini", 0) >= e["acquisti_max"]
+
+
+def riattiva(p: dict) -> None:
+    """Permette un nuovo ordine. Quelli già fatti continuano a contare nella spesa massima."""
+    if p["stato"] in ORDINATI:
+        p["gia_speso"] = round(p.get("gia_speso", 0) + (p.get("totale") or 0), 2)
+    p["totale"], p["stato"], p["nota"] = 0, "attivo", ""
+    p.pop("di_passaggio", None)
+
+
+# --------------------------------------------------------------------------- browser
+
+def blocco(page) -> str:
+    """Cosa richiede il tuo intervento: 'captcha', 'accesso' o niente."""
+    url = page.url
+    if "validateCaptcha" in url or "/ap/cvf" in url or page.locator(
+            "form[action*='validateCaptcha'], #captchacharacters, #auth-captcha-image").count():
+        return "captcha"
+    if "/ap/" in url or page.locator("#ap_email:visible, #ap_password:visible, #auth-mfa-otpcode:visible").count():
+        return "accesso"
+    return ""
+
+
+class ServeUtente(Exception):
+    """Amazon chiede qualcosa che puoi fare solo tu."""
+
+    def __init__(self, cosa: str):
+        super().__init__("Amazon chiede " + ("un CAPTCHA o una verifica" if cosa == "captcha" else "la password (o un codice)"))
+
+
+def resta_connesso(page) -> None:
+    try:
+        c = page.locator("input[name='rememberMe']").first
+        if c.count() and not c.is_checked():
+            c.check(timeout=2000, force=True)
+    except PWError:
+        pass
+
+
+PASSWORD_ERRATA = threading.Event()  # un tentativo sbagliato basta: non insiste, per non far bloccare l'account
+
+
+def accedi_da_solo(page) -> bool:
+    """Scrive la password salvata, solo nella pagina di accesso di Amazon.it. CAPTCHA e codici restano a te."""
+    vero, qui = urllib.parse.urlsplit(BASE), urllib.parse.urlsplit(page.url)
+    if not password_salvata() or PASSWORD_ERRATA.is_set() or (qui.scheme, qui.netloc) != (vero.scheme, vero.netloc) or not qui.path.startswith("/ap/signin"):
+        return False
+    try:
+        campo = page.locator("#ap_password:visible").first
+        if not campo.count() or page.locator("#ap_email:visible").count():
+            return False
+        resta_connesso(page)
+        campo.fill(_dpapi((DATI / "accesso.bin").read_bytes(), False).decode(), timeout=5000)
+        page.locator("#signInSubmit").first.click(timeout=5000, no_wait_after=True)
+        fine = time.time() + 15
+        while time.time() < fine:
+            page.wait_for_timeout(500)
+            if not blocco(page):
+                registra("Amazon ha chiesto la password: accesso automatico riuscito.")
+                return True
+            if page.locator("#auth-error-message-box:visible").count():
+                break
+        if page.locator("#ap_password:visible").count():
+            PASSWORD_ERRATA.set()
+            registra("Accesso automatico non riuscito: password salvata sbagliata? Non riprovo finché non la salvi di nuovo.")
+    except (PWError, OSError) as e:
+        registra(f"Accesso automatico non riuscito: {type(e).__name__}")
+    return False
+
+
+def attendi_utente(page, visibile: bool) -> None:
+    """Prova l'accesso automatico; poi, con la finestra aperta, aspetta che completi tu la richiesta. Altrimenti si ferma."""
+    if blocco(page) == "accesso" and accedi_da_solo(page):
+        return
+    cosa, fine = blocco(page), time.time() + ATTESA_UTENTE
+    if not cosa:
+        return
+    if visibile:
+        resta_connesso(page)
+    prima = STATO["fase"]
+    STATO["fase"] = "password"
+    while visibile and time.time() < fine and not FERMA.is_set():
+        page.wait_for_timeout(1000)
+        if not blocco(page):
+            STATO["fase"] = prima
+            return
+    raise ServeUtente(cosa)
+
+
+def apri_prodotto(page, asin: str, visibile: bool = False) -> dict:
+    r = page.goto(f"{BASE}/dp/{asin}", wait_until="domcontentloaded", timeout=45000)
+    if blocco(page):
+        attendi_utente(page, visibile)
+        r = page.goto(f"{BASE}/dp/{asin}", wait_until="domcontentloaded", timeout=45000)
+    if r and r.status == 404:
+        raise LookupError("prodotto inesistente")
+    if r and r.status >= 400:
+        raise RuntimeError(f"Amazon risponde con errore {r.status}")
+    try:
+        page.wait_for_selector("#productTitle", timeout=10000)
+    except PWError:
+        raise RuntimeError("pagina del prodotto non riconosciuta") from None
+    try:  # con gli stili caricati si distingue ciò che è nascosto (per esempio l'offerta usata)
+        page.wait_for_function("() => [...document.querySelectorAll('link[rel=stylesheet]')].every(l => l.sheet)", timeout=3000)
+    except PWError:
+        pass
+    page.wait_for_timeout(100)
+    return page.evaluate(LEGGI_PAGINA)
+
+
+LEGGI_LISTA = """async massimo => {
+  const blocco = d => ({fine: !!d.querySelector('#endOfListMarker'), altro: [...d.querySelectorAll('input[name=showMoreUrl]')].map(x => x.value).pop() || '',
+    articoli: [...d.querySelectorAll('li[data-itemid]')].map(li => {
+      const m = (li.dataset.repositionActionParams || '').match(/ASIN:([A-Z0-9]{10})/), t = li.querySelector('[id^=itemName_]'), f = li.querySelector('img');
+      return {asin: m ? m[1] : '', prezzo: li.dataset.price || '', nome: t ? t.textContent.trim() : '', foto: f ? f.src : ''};
+    }).filter(x => x.asin)});
+  const nome = document.querySelector('#profile-list-name'), articoli = [];
+  let b = blocco(document);
+  articoli.push(...b.articoli);
+  // le liste lunghe arrivano a blocchi: chiedo i successivi all'indirizzo che userebbe la pagina scorrendo
+  while (!b.fine && b.altro.startsWith('/hz/wishlist/') && articoli.length < massimo) {
+    try {
+      const r = await fetch(b.altro, {signal: AbortSignal.timeout(10000)});
+      if (!r.ok) break;
+      b = blocco(new DOMParser().parseFromString(await r.text(), 'text/html'));
+    } catch { break; }
+    if (!b.articoli.length) break;
+    articoli.push(...b.articoli);
+  }
+  return {nome: nome ? nome.textContent.trim() : '', riconosciuta: !!document.querySelector('#g-items'), fine: b.fine, articoli};
+}"""
+
+
+def leggi_elenco(page, codice_lista: str) -> dict:
+    """Nome e articoli di una lista condivisa. `completa` è falso se Amazon non l'ha mostrata tutta."""
+    r = page.goto(f"{BASE}/hz/wishlist/ls/{codice_lista}", wait_until="domcontentloaded", timeout=45000)
+    if blocco(page):
+        raise RuntimeError("Amazon chiede una verifica per leggere la lista")
+    if r and r.status in (403, 404):
+        raise LookupError("lista non trovata: controlla che sia condivisa")
+    if r and r.status >= 400:
+        raise RuntimeError(f"Amazon risponde con errore {r.status}")
+    d = page.evaluate(LEGGI_LISTA, MAX_ARTICOLI)
+    if not d["riconosciuta"]:
+        raise LookupError("lista vuota o non condivisa")
+    articoli = {}
+    for x in d["articoli"][:MAX_ARTICOLI]:
+        ok = re.fullmatch(r"\d+(\.\d+)?", x["prezzo"])  # senza offerta non c'è un numero
+        articoli.setdefault(x["asin"], {**x, "prezzo": float(x["prezzo"]) if ok and float(x["prezzo"]) > 0 else None})
+    return {"nome": d["nome"][:80], "articoli": articoli, "completa": d["fine"] and len(d["articoli"]) <= MAX_ARTICOLI}
+
+
+PULSANTI_ORDINE = ("#turbo-checkout-pyo-button, #submitOrderButtonId input, input[name='placeYourOrder1'], "
+                   "#placeYourOrder input, #placeOrder, [data-testid='SPC_selectPlaceOrder']")
+# Riserva: il testo esatto del pulsante, ma solo dentro le pagine della cassa
+TESTO_ORDINE = re.compile(r"^\s*(acquista ora|ordina ora|invia (?:l['’])?ordine|effettua (?:l['’])?ordine|conferma (?:l['’])?ordine)\s*$", re.I)
+INDIRIZZO_CASSA = re.compile(r"^https?://[^/]+/(?:[^?]*/)?(?:checkout|gp/buy)/", re.I)
+CONFERMATO = re.compile(r"ordine (?:è stato )?(?:effettuato|ricevuto|confermato)|grazie[, ]+(?:il tuo|per il tuo) ordine", re.I)
+
+
+def pulsante_ordine(page):
+    """(riquadro, pulsante) della cassa, che può stare nella pagina o in una finestrella interna."""
+    for fr in page.frames:
+        try:
+            b = fr.locator(PULSANTI_ORDINE).locator("visible=true").first
+            if b.count():
+                return fr, b
+            if INDIRIZZO_CASSA.search(fr.url):
+                b = fr.get_by_role("button", name=TESTO_ORDINE).locator("visible=true").first
+                if b.count():
+                    return fr, b
+        except PWError:
+            continue
+    return None, None
+
+
+def rifiuta_prime(page) -> bool:
+    """Pubblicità di Prime prima della cassa: preme solo «No grazie…», mai l'iscrizione."""
+    for fr in page.frames:
+        try:
+            if INDIRIZZO_CASSA.search(fr.url):
+                no = fr.get_by_text(re.compile(r"^\s*No,? grazie\b", re.I)).locator("visible=true").first
+                if no.count():
+                    no.click(timeout=5000)
+                    return True
+        except PWError:
+            continue
+    return False
+
+
+STRUTTURA = """() => {
+  const vis = e => e.getClientRects().length > 0;
+  const t = s => (s || '').trim().replace(/\\s+/g, ' ').slice(0, 60);
+  return {
+    titolo: t(document.title),
+    titoli: [...document.querySelectorAll('h1,h2')].filter(vis).slice(0, 8).map(e => t(e.innerText)),
+    pulsanti: [...document.querySelectorAll('button,input[type=submit],input[type=button],[role=button],a[class*=button],[class*=button] a')].filter(vis).slice(0, 40)
+      .map(e => [e.tagName, e.id, e.name || '', e.dataset.testid || '', t(e.value || e.innerText || e.getAttribute('aria-label')),
+                 (e.closest('[id]:not(input):not(button)') || {}).id || '']),
+    totali: ((document.body || {}).innerText || '').match(/[^\\n]*total[^\\n]*\\n?[^\\n]*/gi)?.slice(0, 8).map(t) || [],
+  }; }"""
+
+
+def diagnosi(page) -> None:
+    """Salva in dati/ foto e struttura della cassa, per capire perché mi sono fermato. Resta tutto sul PC."""
+    righe = []
+    for fr in page.frames:
+        try:
+            righe.append({"indirizzo": fr.url.split("?")[0], **fr.evaluate(STRUTTURA)})
+        except PWError:
+            continue
+    try:
+        (DATI / "ultima_cassa.json").write_text(json.dumps(righe, ensure_ascii=False, indent=1), encoding="utf-8")
+        page.screenshot(path=str(DATI / "ultima_cassa.png"), full_page=True, timeout=15000)
+    except (OSError, PWError) as e:
+        registra(f"Diagnosi incompleta: {type(e).__name__}")
+
+
+PAGINA_PRODOTTO = re.compile(r"/(?:dp|gp/product)/", re.I)  # lì il testo non conta: una recensione può dire «ordine ricevuto»
+
+
+def totale_stabile(fr) -> float | None:
+    """Totale alla cassa, letto uguale per cinque volte di fila (0,6 secondi): può cambiare quando si aggiunge la spedizione."""
+    fine, prima, uguali = time.time() + 4, None, 0
+    while time.time() < fine:
+        tot = totale_ordine(fr.locator("body").inner_text())
+        uguali = uguali + 1 if tot is not None and tot == prima else 1
+        if tot is not None and uguali >= 5:
+            return tot
+        prima = tot
+        fr.wait_for_timeout(150)
+    return None
+
+
+RIFIUTATO = re.compile(r"ha rifiutato il pagamento|pagamento è stato rifiutato", re.I)
+
+
+def rifiutato(page) -> bool:
+    """La banca ha detto no: l'ordine esiste ma non è pagato."""
+    if "/revisepayments" in page.url:
+        return True
+    if PAGINA_PRODOTTO.search(page.url):
+        return False
+    try:
+        return bool(RIFIUTATO.search(page.locator("body").inner_text(timeout=2000)))
+    except PWError:
+        return False
+
+
+def doppione(page) -> bool:
+    """Amazon: «Questo è un ordine in sospeso. Vuoi effettuare nuovamente lo stesso ordine?»"""
+    return "/duplicateorder" in page.url.lower()
+
+
+DOPPIONE = ("Amazon segnala che hai già un ordine recente uguale a questo: non ne faccio un secondo. "
+            "Controlla «I miei ordini» e annulla quello che non ti serve.")
+
+
+def confermato(page) -> bool:
+    if "/thankyou" in page.url:
+        return True
+    for fr in page.frames:
+        try:
+            if PAGINA_PRODOTTO.search(fr.url):
+                continue
+            if "/thankyou" in fr.url or CONFERMATO.search(fr.locator("body").inner_text(timeout=2000)):
+                return True
+        except PWError:
+            continue
+    return False
+
+
+def imposta_quantita(page, n: int) -> bool:
+    if n == 1 and (not page.locator("#quantity").count() or page.locator("#quantity").first.input_value() == "1"):
+        return True
+    try:
+        page.select_option("#quantity", str(n), timeout=5000, force=True)
+        page.wait_for_timeout(1500)
+        return page.locator("#quantity").first.input_value() == str(n)
+    except PWError:
+        return False
+
+
+def nel_carrello(page) -> int | None:
+    t = page.locator("#nav-cart-count").first.text_content(timeout=5000) if page.locator("#nav-cart-count").count() else ""
+    return int(t) if (t or "").strip().isdigit() else None
+
+
+def passa_dal_carrello(page, quantita: int) -> str:
+    """Per le pagine senza «Acquista ora». Restituisce il motivo se si ferma, altrimenti ''."""
+    if nel_carrello(page) != 0:
+        return ("Questa pagina si compra solo passando dal carrello, e il carrello non è vuoto (o non riesco a leggerlo): "
+                "niente ordine. Svuotalo e riattiva il prodotto.")
+    page.locator("#add-to-cart-button").locator("visible=true").first.click()
+    page.wait_for_timeout(2500)
+    page.goto(f"{BASE}/gp/cart/view.html", wait_until="domcontentloaded", timeout=45000)
+    page.wait_for_timeout(1000)
+    if nel_carrello(page) != quantita:
+        return "Il carrello non contiene esattamente il prodotto richiesto: niente ordine. Controlla il carrello."
+    procedi = page.locator("#sc-buy-box-ptc-button input, input[name='proceedToRetailCheckout']").locator("visible=true").first
+    if not procedi.count():
+        return "Non trovo il pulsante per andare alla cassa: niente ordine."
+    procedi.click()
+    return ""
+
+
+def compra(page, conf: dict, p: dict, reale: bool, visibile: bool = False) -> str:
+    """Dalla pagina del prodotto fino all'ordine. Senza `reale` si ferma alla cassa.
+
+    Esiti: acquistato, non_pagato, doppione, da_verificare, prova_ok, riprova, sospeso, annullato."""
+    def secondi() -> str:
+        return f"{time.time() - partenza:.1f} secondi".replace(".", ",")
+
+    def chiudi(stato: str, esito: str, msg: str) -> str:
+        if stato == "sospeso" and not reale:
+            stato = "attivo"  # era una prova: resta pronto per riprovare
+        p["stato"], p["nota"] = stato, msg
+        salva(conf)
+        if esito in ("acquistato", "non_pagato") or reale and (esito == "doppione" or esito == "sospeso" and not p.get("di_passaggio")):
+            notifica(f"{dict(acquistato='✅', non_pagato='❌').get(esito, '⏸️')} PELLAZBOT\n{p['nome']}\n{msg}"
+                     + ("\nL'ho messo in pausa." if esito == "sospeso" else "") + f"\nhttps://www.amazon.it/dp/{p['asin']}")
+        if esito in ("sospeso", "da_verificare", "non_pagato"):
+            diagnosi(page)
+        avvisa(f"{p['nome']}\n\n{msg}")
+        return esito
+
+    def comincia() -> bool:
+        """Segna l'acquisto in corso, se nel frattempo non l'hai fermato, messo in pausa o rimosso."""
+        with SERRATURA:
+            if (FERMA.is_set() or p["stato"] != "attivo" or not any(q is p for q in conf["prodotti"])
+                    or reale and completata(elenco_di(conf, p))):
+                registra(f"{p['nome'][:60]}: fermato, in pausa o rimosso. Niente ordine.")
+                return False
+            STATO["fase"] = "acquisto"
+            p["stato"] = "in_corso"  # resta così se il programma si chiude a metà: nessun secondo ordine
+            p["nota"], p["totale"] = "Interrotto durante l'acquisto: controlla «I miei ordini».", 0
+            salva(conf)
+            return True
+
+    partenza = time.time()
+    if not imposta_quantita(page, p.get("quantita", 1)):
+        return chiudi("sospeso", "sospeso", f"Non posso scegliere la quantità {p.get('quantita', 1)}: niente ordine.")
+    pag = page.evaluate(LEGGI_PAGINA)
+    ok, motivo = valuta(p, pag)
+    if not ok:
+        registra(f"{p['nome']}: {motivo}")
+        return "riprova"
+
+    if not comincia():
+        return "annullato"
+    if pag["subito"]:
+        page.locator("#buy-now-button").locator("visible=true").first.click(no_wait_after=True)
+    else:
+        fermo = passa_dal_carrello(page, p.get("quantita", 1))
+        if fermo:
+            return chiudi("sospeso", "sospeso", fermo)
+
+    fine = time.time() + ATTESA_CASSA
+    fr, b, rifiuti = None, None, 0
+    while time.time() < fine:
+        page.wait_for_timeout(100)
+        if confermato(page):
+            return chiudi("acquistato", "acquistato", "Amazon ha confermato l'ordine subito (1-Click attivo?). Controlla «I miei ordini».")
+        if doppione(page):
+            return chiudi("sospeso", "doppione", DOPPIONE)
+        fr, b = pulsante_ordine(page)
+        if b:
+            break
+        prima = page.url
+        if rifiuti < 3 and rifiuta_prime(page):
+            rifiuti += 1
+            registra("Pubblicità di Prime: ho scelto «No grazie».")
+            try:  # aspetta solo il tempo che la pagina cambi
+                page.wait_for_url(lambda u: u != prima, wait_until="commit", timeout=5000)
+            except PWError:
+                pass
+            fine = time.time() + ATTESA_CASSA
+            continue
+        if blocco(page):
+            p["stato"], p["nota"] = "attivo", ""  # il pulsante dell'ordine non è stato premuto: si può riprovare
+            salva(conf)
+            attendi_utente(page, visibile)
+            if not comincia():
+                return "annullato"
+            fine = time.time() + ATTESA_CASSA
+    if not b:
+        return chiudi("sospeso", "sospeso", "Non riconosco la pagina della cassa: niente ordine. "
+                                            "Ho salvato foto e struttura in dati/ultima_cassa.")
+
+    tot = totale_stabile(fr)
+    if tot is None:
+        return chiudi("sospeso", "sospeso", "Non riesco a leggere il totale alla cassa: niente ordine. Ho salvato foto e struttura in dati/ultima_cassa.")
+    articoli, sped = prezzo(pag["prezzo"]) * p.get("quantita", 1), p.get("spedizione_max", 0)
+    if tot > articoli + sped + 0.001:
+        return chiudi("sospeso", "sospeso", f"Totale alla cassa {euro(tot)}: sono {euro(tot - articoli)} in più del prezzo, "
+                                            f"e hai accettato al massimo {euro(sped)} di spedizione. Niente ordine.")
+    if speso(conf) + tot > conf["spesa_massima_totale"] + 0.001:
+        return chiudi("sospeso", "sospeso", f"Con {euro(tot)} supererei la spesa massima totale di {euro(conf['spesa_massima_totale'])}: niente ordine.")
+    if not reale:
+        return chiudi("attivo", "prova_ok", f"Prova riuscita: sono arrivato alla cassa in {secondi()}, totale {euro(tot)}. Non ho ordinato niente.")
+
+    with SERRATURA:
+        p["totale"], p["quando"] = tot, time.strftime("%Y-%m-%d %H:%M")
+        e = elenco_di(conf, p)
+        if e:
+            e["ordini"] = e.get("ordini", 0) + 1
+        salva(conf)
+    registra(f"Premo il pulsante dell'ordine dopo {secondi()}, totale {euro(tot)}.")
+    inizio, avvisato = time.time(), False
+    b.click(no_wait_after=True)
+    while time.time() < inizio + ATTESA_CONFERMA:
+        page.wait_for_timeout(300)
+        if doppione(page):
+            p["totale"] = 0  # questo secondo ordine non è partito
+            if e:
+                e["ordini"] -= 1
+            return chiudi("sospeso", "doppione", DOPPIONE)
+        if rifiutato(page):
+            return chiudi("non_pagato", "non_pagato", f"PAGAMENTO RIFIUTATO dalla banca ({euro(tot)}). Amazon ha creato l'ordine ma non lo spedisce "
+                          "finché non lo paghi: completalo da «I miei ordini». Non riprovo da solo.")
+        if confermato(page):
+            return chiudi("acquistato", "acquistato", f"ORDINATO per {euro(tot)}. Controlla «I miei ordini».")
+        if not avvisato and time.time() > inizio + AVVISO_DOPO:
+            avvisato = True
+            registra("Ordine inviato, conferma non ancora vista.")
+            notifica(f"⚠️ PELLAZBOT\n{p['nome']}\nOrdine inviato per {euro(tot)}, ma non vedo ancora la conferma. Controlla «I miei ordini» "
+                     f"e l'app della banca. Non riprovo da solo.\nhttps://www.amazon.it/dp/{p['asin']}")
+            diagnosi(page)
+    return chiudi("da_verificare", "da_verificare", "Ho premuto il pulsante dell'ordine ma non vedo la conferma. "
+                  "Controlla «I miei ordini» e l'app della banca. Non riprovo da solo.")
+
+
+# --------------------------------------------------------------------------- monitoraggio
+
+def apri_browser(pw, headless: bool = True):
+    """Invisibile, tranne quando devi scrivere tu accesso, password o codici."""
+    DATI.mkdir(exist_ok=True)
+    return pw.chromium.launch_persistent_context(str(DATI / "browser"), channel="msedge", headless=headless, locale="it-IT",
+                                                 **({"viewport": {"width": 1366, "height": 900}} if headless else {"no_viewport": True}))
+
+
+def controlla(ctx, page, conf: dict, p: dict, modo: str, visibile: bool = False):
+    """Un controllo di un prodotto. modo: prova | cassa | reale. Restituisce (pagina, esito)."""
+    STATO.update(fase="controllo", asin=p["asin"], prossimo=0.0)
+    pag = apri_prodotto(page, p["asin"], visibile)
+    foto = pag["foto"] if pag["foto"].startswith("https://m.media-amazon.com/") else ""
+    if (pag["titolo"], foto) != (p["nome"], p.get("foto", "")):
+        with SERRATURA:
+            p["nome"], p["foto"] = pag["titolo"] or p["nome"], foto
+            salva(conf)
+    if modo != "prova" and pag["ospite"]:
+        avvisa("Non risulti collegato ad Amazon: fai prima «Accedi ad Amazon».")
+        return page, "ospite"
+    with SERRATURA:
+        if fissa_massimo(p, pag):
+            salva(conf)
+            registra(f"{p['nome'][:60]}: ora costa {euro(p['base'])}, lo compro da {euro(p['prezzo_max'])} in giù.")
+    ok, motivo = valuta(p, pag)
+    fermo = ""
+    if p.get("di_passaggio") and modo == "reale":
+        fermo = solo_avviso(conf, p)
+        modo = "prova" if fermo else modo
+    vecchio, ora = VISTO.get(p["asin"], {}), time.time()
+    scrivi = modo == "cassa" or ok or vecchio.get("motivo") != motivo or ora - vecchio.get("scritto", 0) > 600
+    VISTO[p["asin"]] = {"ora": ora, "motivo": motivo, "prezzo": prezzo(pag["prezzo"]), "vendibile": pag["compra"], "ok": ok,
+                        "scritto": ora if scrivi else vecchio["scritto"]}
+    if scrivi:  # nel registro solo i cambiamenti, più una riga ogni dieci minuti
+        registra(f"{p['nome'][:60]}: {motivo}")
+    if not ok:
+        return page, "no"
+    if modo == "prova":
+        if p.get("nota") != motivo:  # un avviso solo finché la situazione non cambia
+            p["nota"] = motivo
+            salva(conf)
+            if p.get("di_passaggio"):
+                testo = (f"{p['nome']}\nOra {pag['prezzo']}, "
+                         + (f"mentre {p['keepa']['simili']} articoli simili costano circa " if p["keepa"].get("simili") else "di solito circa ") + f"{euro(p['keepa']['media'])}.\n"
+                         + (fermo or "In modalità reale lo comprerei adesso."))
+                notifica(f"💡 PELLAZBOT: calo di prezzo\n{testo}\nhttps://www.amazon.it/dp/{p['asin']}")
+                avvisa("Calo di prezzo\n\n" + testo)
+            else:
+                avvisa(f"{p['nome']}\n\n{motivo}. In modalità reale lo comprerei adesso.")
+        return page, "comprerei"
+    esito = compra(page, conf, p, modo == "reale", visibile)
+    if esito == "da_verificare":  # non chiude quella pagina: il pagamento potrebbe essere ancora in corso
+        page = ctx.new_page()
+    return page, esito
+
+
+def interrotto(p: dict, modo: str) -> None:
+    msg = f"{p['nome']}\n\nInterrotto durante l'acquisto. Controlla «I miei ordini»: non riprovo da solo."
+    if modo == "reale":
+        notifica(f"⚠️ PELLAZBOT\n{msg}\nhttps://www.amazon.it/dp/{p['asin']}")
+    avvisa(msg)
+
+
+def con_finestra(pw, conf: dict, p: dict, modo: str, motivo: ServeUtente) -> bool:
+    """Amazon chiede password o verifica: riapre il prodotto in una finestra visibile e aspetta te. Vero se è andata."""
+    msg = f"{motivo} per «{p['nome'][:60]}». Apro una finestra sul PC: completa lì entro {ATTESA_UTENTE // 60} minuti e continuo da solo."
+    if modo == "reale":
+        notifica("🔑 PELLAZBOT\n" + msg)
+    avvisa(msg + "\n\nSe c'è, spunta «Resta connesso».")
+    ctx = apri_browser(pw, headless=False)
+    try:
+        controlla(ctx, ctx.pages[0] if ctx.pages else ctx.new_page(), conf, p, modo, visibile=True)
+        return True
+    except (ServeUtente, LookupError, RuntimeError, PWError) as e:
+        if p["stato"] == "in_corso":
+            interrotto(p, modo)
+        else:
+            avvisa(f"Richiesta di Amazon non completata ({str(e).splitlines()[0]}). Mi fermo: riavvia quando sei al PC.")
+        return False
+    finally:
+        try:
+            ctx.close()
+        except PWError:
+            pass
+
+
+def dormi(page, secondi: float) -> bool:
+    """Aspetta. Falso se nel frattempo hai chiesto di fermarti."""
+    fine = time.time() + secondi
+    while time.time() < fine and not FERMA.is_set():
+        page.wait_for_timeout(min(500, max(1, (fine - time.time()) * 1000)))
+    return not FERMA.is_set()
+
+
+def prioritari(conf: dict) -> list[str]:
+    """I prodotti attivi da controllare più spesso: al massimo MAX_PRIORITARI."""
+    return [p["asin"] for p in conf["prodotti"] if p.get("priorita") and p["stato"] == "attivo"][:MAX_PRIORITARI]
+
+
+def seguito(conf: dict, p: dict) -> bool:
+    """Vero se una lista letta da poco tiene già d'occhio il prezzo di questo prodotto."""
+    l = LISTE.get(p.get("elenco", ""), {})
+    return p["asin"] in l.get("prezzi", {}) and time.time() - l["ora"] < max(300, 3 * conf["intervallo"])
+
+
+def pausa(conf: dict, p: dict, errori: int) -> int:
+    """Secondi tra due controlli dello stesso prodotto. Se Amazon è in difficoltà o limita, rallenta fino a 30 minuti."""
+    base = INTERVALLO_PRIORITARIO if p["asin"] in prioritari(conf) else RIPASSO if seguito(conf, p) else max(INTERVALLO_MIN, conf["intervallo"])
+    return max(base, min(1800, base * 2 ** min(errori, 7))) if errori else base
+
+
+def conf_keepa() -> dict:
+    """Impostazioni di Keepa. Senza chiave salvata la ricerca è spenta."""
+    k = {**json.loads(json.dumps(keepa.BASE)), **leggi().get("keepa", {})}
+    k["acceso"] = k["acceso"] and segreto_salvato("keepa.bin")
+    return k
+
+
+def salva_keepa(**cambi) -> None:
+    with SERRATURA:
+        conf = leggi()
+        conf["keepa"] = {**json.loads(json.dumps(keepa.BASE)), **conf.get("keepa", {}), **cambi}
+        salva(conf)
+
+
+def spegni_keepa(motivo: str) -> None:
+    salva_keepa(acceso=False)  # le ricerche su Amazon continuano
+    avvisa(f"Ricerca con Keepa spenta. {motivo}")
+
+
+def presi_oggi(conf: dict) -> int:
+    """Ordini di oggi nati da una segnalazione di Keepa, anche se poi tolti dalla lista."""
+    oggi = time.strftime("%Y-%m-%d")
+    return len({x for x, g in conf_keepa()["ordini"].items() if g == oggi}
+               | {p["asin"] for p in conf["prodotti"] if p.get("keepa") and p["stato"] in ORDINATI and p.get("quando", "").startswith(oggi)})
+
+
+def solo_avviso(conf: dict, p: dict) -> str:
+    """Perché un calo di prezzo in modalità reale va solo notificato. Vuoto = si può comprare."""
+    k = conf_keepa()
+    if p["keepa"].get("da_poco"):
+        return "Non lo compro: lo osservo da meno di un giorno, non so ancora se quello è il suo prezzo abituale."
+    if p["keepa"].get("simili") and k["simili"] != "compra":
+        return "Non lo compro: per il confronto con gli articoli simili hai scelto «Avvisa soltanto». Guarda che sia davvero lo stesso tipo di articolo."
+    if presi_oggi(conf) >= k["al_giorno"]:
+        return f"Non lo compro: oggi ho già raggiunto il limite di {k['al_giorno']}."
+    if speso(conf) + p["keepa"]["prezzo"] > conf["spesa_massima_totale"] + 0.001:
+        return "Non lo compro: supererei la spesa massima totale."
+    return ""
+
+
+class Cacce:
+    """Keepa e le ricerche su Amazon, viste dal motore come una sola fonte di articoli da verificare."""
+
+    def __init__(self):
+        esclusi = lambda: {p["asin"] for p in leggi()["prodotti"]}
+        self.keepa = keepa.Caccia(conf_keepa, lambda: leggi_segreto("keepa.bin"), esclusi, registra, spegni_keepa)
+        self.ricerche = ricerche.Ricerche(conf_keepa, esclusi, registra, base=lambda: BASE, file=DATI / "prezzi.json", prezzo=prezzo, blocco=blocco,
+                                          ogni=lambda: max(RITMO_RICERCHE, leggi()["intervallo"]))
+
+    def accesa(self) -> bool:
+        return self.keepa.accesa() or self.ricerche.accesa()
+
+    def prossimo(self) -> dict | None:
+        return self.ricerche.prossimo() or self.keepa.prossimo()
+
+    def metti(self, p: dict) -> None:
+        (self.ricerche if p["keepa"].get("fonte") else self.keepa).metti(p)
+
+    def chiudi(self) -> None:
+        self.keepa.chiudi()
+        self.ricerche.chiudi()
+
+
+def archivia(conf: dict, p: dict, esito: str, caccia) -> None:
+    """Dopo la verifica una segnalazione resta in lista solo se è diventata un ordine."""
+    with SERRATURA:
+        k = conf_keepa()
+        ordinato = p["stato"] in ORDINATI
+        if ordinato:
+            p.pop("di_passaggio", None)
+            k["ordini"][p["asin"]] = time.strftime("%Y-%m-%d")
+        elif p in conf["prodotti"]:
+            conf["prodotti"].remove(p)
+            VISTO.pop(p["asin"], None)
+        p["keepa"]["tentativi"] = p["keepa"].get("tentativi", 0) + 1
+        if esito == "errore" and not ordinato and p["stato"] == "attivo" and p["keepa"]["tentativi"] < 3:
+            caccia.metti(p)  # pagina non caricata: riprovo
+        else:
+            k["visti"][p["asin"]] = {"prezzo": p["keepa"]["prezzo"], "ora": time.time()}
+        k["visti"] = {x: v for x, v in k["visti"].items() if time.time() - v["ora"] < 86400}
+        salva_keepa(visti=k["visti"], ordini=k["ordini"])
+
+
+def scegli(conf: dict, attivi: list[dict], ultimi: dict[str, float], errori: int, ora: float) -> tuple[dict | None, float]:
+    """Prima gli affari appena visti in una lista, dal più scontato; poi il prodotto più in ritardo rispetto al proprio ritmo.
+    Se non tocca a nessuno: (None, quando tocca al prossimo)."""
+    affari = [(LISTE[p["elenco"]]["affari"][p["asin"]], p) for p in attivi
+              if p["asin"] not in ultimi and p["asin"] in LISTE.get(p.get("elenco", ""), {}).get("affari", {})]
+    if affari:
+        return min(affari, key=lambda x: x[0])[1], ora
+    scadenze = [(ultimi.get(p["asin"], 0) + pausa(conf, p, errori), p) for p in attivi]
+    pronti = [((ora - ultimi.get(p["asin"], 0)) / pausa(conf, p, errori), p) for quando, p in scadenze if quando <= ora]
+    if pronti:
+        return max(pronti, key=lambda x: x[0])[1], ora
+    return None, min(quando for quando, _ in scadenze)
+
+
+def regole_articolo(limiti_lista: dict) -> dict:
+    """Copia delle regole della lista per un suo articolo."""
+    return json.loads(json.dumps({x: v for x, v in limiti_lista.items() if x != "singoli"}))
+
+
+def applica_elenco(conf: dict, e: dict, letta: dict, ultimi: dict[str, float]) -> bool:
+    """Allinea i prodotti alla lista e segna quali pagine aprire subito, togliendoli da `ultimi`. Vero se c'è un affare."""
+    ora, articoli = time.time(), letta["articoli"]
+    with SERRATURA:
+        if e not in conf.get("elenchi", []):
+            return False  # scollegata mentre la leggevo
+        l = LISTE.setdefault(e["id"], {"prezzi": {}, "assenti": {}})
+        prima, nuovi, tolti, cambiato = l["prezzi"], 0, 0, e["nome"] != letta["nome"]
+        e["nome"] = letta["nome"]
+        presenti = {p["asin"] for p in conf["prodotti"]}
+        for x, d in articoli.items():
+            if x not in presenti and x not in e["esclusi"]:
+                conf["prodotti"].append({"asin": x, "nome": d["nome"][:120] or x, "foto": d["foto"] if d["foto"].startswith("https://m.media-amazon.com/") else "",
+                                         **regole_articolo(e["limiti"]), "stato": "attivo", "nota": "", "elenco": e["id"]})
+                nuovi += 1
+        if letta["completa"]:
+            for p in [p for p in conf["prodotti"] if p.get("elenco") == e["id"] and p["stato"] in ("attivo", "sospeso")]:
+                n = l["assenti"][p["asin"]] = 0 if p["asin"] in articoli else l["assenti"].get(p["asin"], 0) + 1
+                if n >= 3:  # non basta una lettura: Amazon a volte ne mostra una parte
+                    conf["prodotti"].remove(p)
+                    VISTO.pop(p["asin"], None)
+                    tolti += 1
+            resta = [x for x in e["esclusi"] if x in articoli]
+            cambiato, e["esclusi"] = cambiato or resta != e["esclusi"], resta
+        l.update(ora=ora, errore="", quanti=len(articoli), completa=letta["completa"], prezzi={x: d["prezzo"] for x, d in articoli.items()}, affari={})
+        miei = [p for p in conf["prodotti"] if p.get("elenco") == e["id"] and p["stato"] == "attivo" and p["asin"] in articoli]
+        for i, p in enumerate(miei):
+            x, v, m = p["asin"], articoli[p["asin"]]["prezzo"], p["prezzo_max"]
+            diverso, motivo = x not in prima or prima[x] != v, ""
+            if v is None:
+                if diverso or x not in VISTO:
+                    motivo = "non disponibile"
+            elif senza_prezzo(p):
+                motivo = f"disponibile a {euro(v)}: scrivi il prezzo massimo"
+            elif m and v > m:
+                motivo = f"disponibile a {euro(v)}, sopra il massimo di {euro(m)}"
+            elif diverso or x not in ultimi or m and ora - ultimi[x] > RIPROVA_LISTA:  # nei limiti, o senza riferimento: decide la pagina
+                ultimi.pop(x, None)
+                if m:
+                    l["affari"][x] = v / (p.get("base") or m)
+                continue
+            if motivo:
+                vecchio = VISTO.get(x, {})
+                VISTO[x] = {"ora": ora, "motivo": motivo, "prezzo": v, "vendibile": v is not None, "ok": False, "scritto": vecchio.get("scritto", 0)}
+                if vecchio and vecchio["motivo"] != motivo:
+                    registra(f"{p['nome'][:60]}: {motivo}")
+            ultimi.setdefault(x, ora - RIPASSO * i / len(miei))  # i ripassi non cadono tutti insieme
+        if nuovi or tolti or cambiato:
+            salva(conf)
+            registra(f"Lista «{e['nome']}»: {len(articoli)} articoli" + (f", {nuovi} nuovi" if nuovi else "") + (f", {tolti} tolti" if tolti else "")
+                     + ("." if letta["completa"] else ". Amazon non l'ha mostrata tutta."))
+        return bool(l["affari"])
+
+
+class LettoreListe:
+    """Legge le liste condivise in un browser a parte, senza il tuo accesso."""
+
+    def __init__(self, pw):
+        self.pw, self.browser, self.prossime, self.falliti = pw, None, {}, {}
+        LISTE.clear()
+
+    def tocca(self, conf: dict) -> float:
+        """Quando va letta la prossima lista."""
+        return min((self.prossime.get(e["id"], 0) for e in conf.get("elenchi", []) if not completata(e)), default=float("inf"))
+
+    def leggi(self, conf: dict, ultimi: dict[str, float]) -> bool:
+        """Legge la lista più in ritardo. Vero se dentro c'è un affare da verificare subito."""
+        e = min((e for e in conf.get("elenchi", []) if not completata(e)), key=lambda e: self.prossime.get(e["id"], 0), default=None)
+        if not e:
+            return False  # scollegata in questo istante
+        affare = False
+        x, ogni = e["id"], max(INTERVALLO_MIN, conf["intervallo"])
+        STATO.update(fase="lista", asin="", prossimo=0.0)
+        try:
+            if not self.browser:
+                self.browser = self.pw.chromium.launch(channel="msedge", headless=True)
+                self.page = self.browser.new_page(locale="it-IT", viewport={"width": 1366, "height": 900})
+            affare = applica_elenco(conf, e, leggi_elenco(self.page, x), ultimi)
+            self.falliti[x] = 0
+        except (LookupError, RuntimeError, PWError) as err:
+            msg, n = str(err).splitlines()[0][:150], self.falliti.get(x, 0) + 1
+            self.falliti[x] = n
+            l = LISTE.setdefault(x, {"ora": 0.0, "prezzi": {}, "assenti": {}, "quanti": 0, "completa": False})
+            if l.get("errore") != msg:
+                (avvisa if isinstance(err, LookupError) else registra)(f"Lista «{e['nome'] or x}»: {msg}. Intanto controllo i suoi articoli uno per uno.")
+            l["errore"] = msg
+            ogni = max(ogni, min(1800, ogni * 2 ** min(n, 7)))
+            if isinstance(err, PWError):
+                self.chiudi()
+        self.prossime[x] = time.time() + ogni
+        return affare
+
+    def chiudi(self) -> None:
+        try:
+            if self.browser:
+                self.browser.close()
+        except PWError:
+            pass
+        self.browser = None
+
+
+def monitora(modo: str) -> None:
+    """Controlla e compra finché non lo fermi. Se si ferma da solo te lo scrive."""
+    perche = "errore imprevisto"
+    try:
+        perche = _monitora(modo)
+    except Exception as e:
+        perche = f"errore imprevisto ({type(e).__name__})"
+        raise
+    finally:
+        if perche and not FERMA.is_set():
+            notifica(f"⏹️ PELLAZBOT si è fermato da solo: {perche}.\nPer farlo ripartire apri l'HUD e premi Avvia.")
+
+
+def _monitora(modo: str) -> str:
+    """Restituisce perché si è fermato da solo; vuoto se l'hai fermato tu o se ha finito."""
+    conf = leggi()
+    registra(f"Avvio in modalità {modo}, browser invisibile.")
+    with sync_playwright() as pw:
+        ctx = apri_browser(pw)
+        page = ctx.pages[0] if ctx.pages else ctx.new_page()
+        errori, ultimi, calma, liste = 0, {}, 0.0, LettoreListe(pw)
+        with SERRATURA:  # segnalazioni di Keepa rimaste a metà per una chiusura improvvisa
+            conf["prodotti"][:] = [p for p in conf["prodotti"] if not (p.get("di_passaggio") and p["stato"] == "attivo")]
+        if modo == "reale" and "keepa" in conf:
+            salva_keepa(visti={})  # ciò che in Prova era solo segnalato ora si può comprare
+        caccia = Cacce()
+        for v in VISTO.values():
+            v["scritto"] = 0  # nuova sessione: riscrive l'esito di tutti
+        try:
+            while True:
+                attivi = [p for p in conf["prodotti"] if p["stato"] == "attivo" and not senza_prezzo(p) and not completata(elenco_di(conf, p))]
+                if not attivi and not caccia.accesa() and all(completata(e) for e in conf.get("elenchi", [])):
+                    registra("Acquisti delle liste completati: mi fermo." if conf.get("elenchi") else "Nessun prodotto attivo: mi fermo.")
+                    return ""
+                if liste.tocca(conf) <= time.time() >= calma:
+                    affare = liste.leggi(conf, ultimi)
+                    STATO["fase"] = "attesa"
+                    if FERMA.is_set() or not affare and not dormi(page, PAUSA_TRA_PRODOTTI):  # un affare non aspetta
+                        registra("Fermato.")
+                        return ""
+                    continue
+                preda = None
+                if time.time() >= calma:  # dopo un errore di Amazon non aggiungo altre visite
+                    preda = caccia.prossimo()
+                if preda and any(q["asin"] == preda["asin"] for q in conf["prodotti"]):
+                    preda = None  # nel frattempo l'hai aggiunto tu
+                if preda:
+                    p = preda
+                    with SERRATURA:
+                        conf["prodotti"].append(p)
+                elif attivi:
+                    p, prossimo = scegli(conf, attivi, ultimi, errori, time.time())
+                else:
+                    p, prossimo = None, max(time.time() + 1, keepa.STATO["prossimo"]) if caccia.accesa() else float("inf")
+                if not p:
+                    prossimo = min(prossimo, max(calma, liste.tocca(conf)))
+                    if STATO["asin"] or prossimo > STATO["prossimo"] + 1:
+                        STATO["durata"] = max(1.0, prossimo - time.time())
+                    STATO.update(fase="attesa", asin="", prossimo=prossimo)
+                    if not dormi(page, min(1, prossimo - time.time())):
+                        registra("Fermato.")
+                        return ""
+                    continue
+                ultimi[p["asin"]], esito = time.time(), "errore"
+                try:
+                    try:
+                        page, esito = controlla(ctx, page, conf, p, modo)
+                        errori = 0
+                        if esito == "ospite":
+                            return "non risulti più collegato ad Amazon"
+                    except ServeUtente as e:
+                        ctx.close()
+                        if not con_finestra(pw, conf, p, modo, e):
+                            return "Amazon chiedeva la password o una verifica e non è stata completata"
+                        esito = "finestra"
+                        ctx = apri_browser(pw)
+                        page = ctx.pages[0] if ctx.pages else ctx.new_page()
+                    except LookupError as e:
+                        p["stato"], p["nota"] = "sospeso", str(e)
+                        salva(conf)
+                        avvisa(f"{p['nome']}: {e}")
+                    except (RuntimeError, PWError) as e:
+                        if p["stato"] == "in_corso":
+                            interrotto(p, modo)
+                        if page.is_closed() or not ctx.pages:
+                            registra("Browser chiuso: mi fermo.")
+                            return "il browser si è chiuso"
+                        errori += 1
+                        calma = time.time() + min(1800, 30 * 2 ** min(errori, 6))
+                        registra(f"{p['nome'][:60]}: {str(e).splitlines()[0]}. Rallento: lo riprovo tra {pausa(conf, p, errori)} secondi.")
+                finally:
+                    if p is preda:
+                        archivia(conf, p, esito, caccia)
+                STATO["fase"] = "attesa"
+                if not dormi(page, PAUSA_TRA_PRODOTTI):
+                    registra("Fermato.")
+                    return ""
+        except KeyboardInterrupt:
+            registra("Fermato.")
+            return ""
+        except PWError:
+            registra("Browser chiuso: mi fermo.")
+            return "il browser si è chiuso"
+        finally:
+            caccia.chiudi()
+            liste.chiudi()
+            STATO.update(fase="fermo", asin="", prossimo=0.0)
+            try:
+                ctx.close()
+            except PWError:
+                pass
+
+
+# --------------------------------------------------------------------------- menu
+
+def importo(testo: str) -> float:
+    t = str(testo).replace("€", "").strip()
+    if not re.fullmatch(r"\d{1,6}([.,]\d{1,2})?", t):
+        raise ValueError("Scrivi un importo, per esempio 499,90")
+    return float(t.replace(",", "."))
+
+
+def limiti(pmax: float, quantita: int, sped: float, venditori: str, calo: int = 0, singoli: bool = False) -> dict:
+    """Le regole d'acquisto di un prodotto o di una lista. ValueError se non vanno bene.
+    singoli: solo per le liste, il massimo si scrive articolo per articolo."""
+    if calo and not 5 <= calo <= 95:
+        raise ValueError("Il calo va da 5 a 95%.")
+    if pmax <= 0 and not calo and not singoli:
+        raise ValueError("Il prezzo massimo deve essere maggiore di zero.")
+    if not 1 <= quantita <= 5:
+        raise ValueError("Quantità da 1 a 5.")
+    # con il calo il massimo resta 0, cioè non compra, finché non conosco il prezzo di riferimento
+    return {"prezzo_max": 0.0 if calo or singoli else pmax, "quantita": quantita, "spedizione_max": sped, "venditori": regola_venditori(venditori),
+            **({"singoli": True} if singoli else {"calo": calo} if calo else {})}
+
+
+def collega_elenco(codice_lista: str, regole: dict, acquisti_max: int = 0) -> None:
+    """Collega una Lista dei desideri o, se c'è già, ne cambia i limiti anche ai suoi prodotti non ancora ordinati.
+    Un massimo scritto a mano per un singolo articolo resta."""
+    with SERRATURA:
+        conf = leggi()
+        elenchi = conf.setdefault("elenchi", [])
+        e = next((e for e in elenchi if e["id"] == codice_lista), None)
+        if not e:
+            if len(elenchi) >= MAX_ELENCHI:
+                raise ValueError(f"Puoi collegare al massimo {MAX_ELENCHI} liste.")
+            e = {"id": codice_lista, "nome": "", "esclusi": []}
+            elenchi.append(e)
+        e["limiti"], e["acquisti_max"] = regole, acquisti_max  # il conto degli ordini già fatti resta
+        for p in conf["prodotti"]:
+            if p.get("elenco") == codice_lista and p["stato"] in ("attivo", "sospeso"):
+                p.pop("calo", None)
+                base, mio = p.pop("base", None), p["prezzo_max"] if p.get("proprio") else 0
+                p.update(regole_articolo(regole))
+                if mio:
+                    p.pop("calo", None)
+                    p["prezzo_max"] = mio
+                if base and p.get("calo"):
+                    p.update(base=base, prezzo_max=round(base * (1 - p["calo"] / 100), 2))
+        salva(conf)
+
+
+def scollega_elenco(codice_lista: str) -> None:
+    """Toglie la lista e i suoi prodotti; quelli già ordinati restano."""
+    with SERRATURA:
+        conf = leggi()
+        conf["elenchi"] = [e for e in conf.get("elenchi", []) if e["id"] != codice_lista]
+        for p in [p for p in conf["prodotti"] if p.get("elenco") == codice_lista]:
+            if p["stato"] in ORDINATI:
+                p.pop("elenco")
+            else:
+                conf["prodotti"].remove(p)
+                VISTO.pop(p["asin"], None)
+        LISTE.pop(codice_lista, None)
+        salva(conf)
+
+
+def prezzi_elenco(codice_lista: str, prezzi: dict[str, float]) -> None:
+    """Il massimo di singoli articoli di una lista. Zero = torna alla regola della lista."""
+    with SERRATURA:
+        conf = leggi()
+        e = next((e for e in conf.get("elenchi", []) if e["id"] == codice_lista), None)
+        if not e:
+            raise ValueError("Lista non trovata.")
+        for p in conf["prodotti"]:
+            if p.get("elenco") != codice_lista or p["asin"] not in prezzi or p["stato"] not in ("attivo", "sospeso"):
+                continue
+            v = prezzi[p["asin"]]
+            if v:
+                p.pop("calo", None)
+                p.pop("base", None)
+                p.update(prezzo_max=v, proprio=True)
+            elif p.pop("proprio", None):
+                r = regole_articolo(e["limiti"])
+                p.update({x: r[x] for x in ("prezzo_max", "calo") if x in r})
+            LISTE.get(codice_lista, {}).get("prezzi", {}).pop(p["asin"], None)  # alla prossima lettura lo riguardo subito
+        salva(conf)
+
+
+def nuovo_prodotto(link: str, pmax: float, quantita: int, sped: float, venditori: str, calo: int = 0) -> dict:
+    """Aggiunge un prodotto alla lista. ValueError, con la spiegazione, se qualcosa non va."""
+    asin = codice(link)
+    if not asin:
+        raise ValueError("Non riconosco il link. Deve contenere /dp/ seguito dal codice (non i link corti amzn.eu).")
+    regole = limiti(pmax, quantita, sped, venditori, calo)
+    m = re.search(r"amazon\.[a-z.]+/([^/?]+)/dp/", link, re.I)
+    nome = urllib.parse.unquote(m.group(1)).replace("-", " ")[:120] if m else asin
+    with SERRATURA:
+        conf = leggi()
+        if any(p["asin"] == asin for p in conf["prodotti"]):
+            raise ValueError("È già nella lista.")
+        p = {"asin": asin, "nome": nome, "foto": "", **regole, "stato": "attivo", "nota": ""}
+        conf["prodotti"].append(p)
+        salva(conf)
+    return p
+
+
+def regola_venditori(v: str) -> str | list[str]:
+    """Vuoto = solo Amazon, * = chiunque, altrimenti nomi separati da virgola."""
+    v = v.strip()
+    return "amazon" if not v.strip(", ") else "qualsiasi" if v == "*" else [x.strip() for x in v.split(",") if x.strip()]
+
+
+def chiedi_euro(domanda: str, vuoto: float | None = None) -> float:
+    while True:
+        t = input(domanda).strip()
+        if not t and vuoto is not None:
+            return vuoto
+        try:
+            return importo(t)
+        except ValueError as e:
+            print(f"  {e}")
+
+
+def finestra_accesso(finito) -> None:
+    """Apre Amazon in una finestra visibile finché `finito()` è vero o la chiudi tu."""
+    STATO["fase"] = "password"
+    try:
+        with sync_playwright() as pw:
+            ctx = apri_browser(pw, headless=False)
+            try:
+                page = ctx.pages[0] if ctx.pages else ctx.new_page()
+                page.goto(BASE)
+                visto = ""
+                while ctx.pages and not finito():
+                    page = ctx.pages[0]
+                    page.wait_for_timeout(400)
+                    if page.url != visto:  # spunta «Resta connesso» una volta per pagina: puoi sempre toglierla
+                        visto = page.url
+                        resta_connesso(page)
+                ctx.close()
+            except PWError:  # finestra chiusa a mano
+                pass
+    finally:
+        STATO["fase"] = "fermo"
+
+
+def accedi() -> None:
+    with sync_playwright() as pw:
+        ctx = apri_browser(pw, headless=False)
+        page = ctx.pages[0] if ctx.pages else ctx.new_page()
+        page.goto(BASE)
+        print("\nAccedi ad Amazon nella finestra aperta (spunta «Resta connesso»).")
+        print("Controlla anche: indirizzo e pagamento predefiniti giusti, 1-Click DISATTIVATO.")
+        input("Quando hai finito premi Invio qui. ")
+        try:
+            ctx.close()
+        except PWError:
+            pass
+
+
+def aggiungi() -> None:
+    link = input("Link del prodotto su Amazon.it: ")
+    pmax = chiedi_euro("Prezzo massimo per un pezzo: ")
+    q = input("Quantità [1]: ").strip() or "1"
+    sped = chiedi_euro("Spedizione massima accettata [0]: ", 0.0)
+    v = input("Venditore: Invio = solo Amazon, * = chiunque, oppure nomi separati da virgola: ")
+    try:
+        nuovo_prodotto(link, pmax, int(q) if q.isdigit() else 0, sped, v)
+        print("Aggiunto.")
+    except ValueError as e:
+        print(e)
+
+
+def elenco() -> dict:
+    conf = leggi()
+    print(f"\nControllo ogni {max(INTERVALLO_MIN, conf['intervallo'])} s · spesa massima totale {euro(conf['spesa_massima_totale'])}"
+          f" · già speso {euro(speso(conf))}")
+    for i, p in enumerate(conf["prodotti"], 1):
+        v = p["venditori"] if isinstance(p["venditori"], str) else ", ".join(p["venditori"])
+        print(f" {i}. [{p['stato']}] {p['nome'][:70]}  max {euro(p['prezzo_max'])} x{p['quantita']}, spedizione max {euro(p['spedizione_max'])}, venditore: {v}")
+        if p.get("nota"):
+            print(f"      {p['nota']}")
+    if not conf["prodotti"]:
+        print(" (lista vuota)")
+    return conf
+
+
+def modifica() -> None:
+    conf = elenco()
+    n = input("\nNumero del prodotto (Invio = annulla): ").strip()
+    if not n.isdigit() or not 1 <= int(n) <= len(conf["prodotti"]):
+        return
+    p = conf["prodotti"][int(n) - 1]
+    s = input("r = rimuovi, a = riattiva, m = modifica i limiti: ").strip().lower()
+    if s == "r":
+        if p["stato"] in ("acquistato", "da_verificare", "non_pagato"):
+            print("Nota: togliendolo, il suo importo non conta più nella spesa massima totale.")
+        conf["prodotti"].remove(p)
+    elif s == "a":
+        riattiva(p)
+    elif s == "m":
+        p["prezzo_max"] = chiedi_euro(f"Prezzo massimo per un pezzo [{euro(p['prezzo_max'])}]: ", p["prezzo_max"])
+        p["spedizione_max"] = chiedi_euro(f"Spedizione massima [{euro(p['spedizione_max'])}]: ", p["spedizione_max"])
+    else:
+        return
+    salva(conf)
+    print("Fatto.")
+
+
+def avvia_reale() -> None:
+    conf = elenco()
+    attivi = [p for p in conf["prodotti"] if p["stato"] == "attivo" and not senza_prezzo(p)]
+    if not attivi:
+        return print("Nessun prodotto attivo.")
+    print(f"\nMassimo possibile per i prodotti attivi: {euro(sum(limite_cassa(p) for p in attivi))}")
+    conf["spesa_massima_totale"] = chiedi_euro(f"Spesa massima totale [{euro(conf['spesa_massima_totale'])}]: ", conf["spesa_massima_totale"])
+    salva(conf)
+    monitora("reale")
+
+
+def prova_cassa() -> None:
+    print("\nArrivo fino alla cassa con i prodotti attivi disponibili, leggo il totale e NON ordino.")
+    print("Serve 1-Click disattivato sull'account: con 1-Click attivo, «Acquista ora» può ordinare subito.")
+    if input("È disattivato? Scrivi SI: ").strip().upper() not in ("SI", "SÌ"):
+        return
+    conf = leggi()
+    if not conf["spesa_massima_totale"]:
+        conf["spesa_massima_totale"] = chiedi_euro("Spesa massima totale: ")
+        salva(conf)
+    monitora_cassa()
+
+
+def monitora_cassa() -> None:
+    """Un solo giro fino alla cassa, senza ordinare."""
+    conf = leggi()
+    registra("Prova fino alla cassa: leggo il totale e non ordino.")
+    with sync_playwright() as pw:
+        ctx = apri_browser(pw)
+        page = ctx.pages[0] if ctx.pages else ctx.new_page()
+        try:
+            for p in [p for p in conf["prodotti"] if p["stato"] == "attivo" and not senza_prezzo(p)]:
+                if FERMA.is_set():
+                    break
+                try:
+                    page, esito = controlla(ctx, page, conf, p, "cassa")
+                    if esito == "ospite":
+                        break
+                except ServeUtente as e:
+                    ctx.close()
+                    if not con_finestra(pw, conf, p, "cassa", e):
+                        return
+                    ctx = apri_browser(pw)
+                    page = ctx.pages[0] if ctx.pages else ctx.new_page()
+                except (LookupError, RuntimeError, PWError) as e:
+                    registra(f"{p['nome'][:60]}: {str(e).splitlines()[0]}")
+            registra("Prova fino alla cassa finita.")
+        finally:
+            STATO.update(fase="fermo", asin="", prossimo=0.0)
+            try:
+                ctx.close()
+            except PWError:
+                pass
+
+
+def prova_notifiche() -> None:
+    arrivati = notifica("PELLAZBOT: notifica di prova.")
+    print(f"Inviata su: {', '.join(arrivati)}." if arrivati else "Non inviata: collega Telegram o Discord dall'HUD.")
+
+
+FINESTRE = {  # opzione → titolo, spiegazione, file cifrato
+    "password": ("Password del tuo account Amazon", "Resta cifrata su questo PC e viene usata solo\nquando Amazon la richiede.", "accesso.bin"),
+    "keepa": ("Chiave API di Keepa", "La trovi su keepa.com/api. Resta cifrata su questo PC.\nPuoi incollarla con Ctrl+V.", "keepa.bin"),
+    "telegram": ("Token del tuo bot Telegram", "Te lo dà @BotFather. Resta cifrato su questo PC.\nPuoi incollarlo con Ctrl+V.", "telegram_nuovo.bin"),
+    "discord": ("Webhook di Discord", "L'indirizzo copiato da Discord. Resta cifrato su questo PC.\nPuoi incollarlo con Ctrl+V.", "discord_nuovo.bin"),
+}
+
+
+def menu() -> None:
+    serratura = socket.socket()
+    try:
+        serratura.bind(("127.0.0.1", PORTA_BLOCCO))
+    except OSError:
+        return print("Il programma è già aperto in un'altra finestra.")
+    voci = {"1": accedi, "2": aggiungi, "3": elenco, "4": modifica, "5": lambda: monitora("prova"),
+            "6": prova_cassa, "7": avvia_reale, "8": prova_notifiche}
+    while True:
+        print("\n=== PELLAZBOT ===\n 1. Accedi ad Amazon\n 2. Aggiungi un prodotto\n 3. Vedi la lista\n"
+              " 4. Rimuovi, riattiva o modifica un prodotto\n 5. Avvia in PROVA (avvisa soltanto)\n"
+              " 6. Prova fino alla cassa (non ordina)\n 7. Avvia in REALE (compra davvero)\n 8. Prova le notifiche\n 0. Esci")
+        s = input("Scelta: ").strip()
+        if s == "0":
+            return
+        if s in voci:
+            try:
+                voci[s]()
+            except KeyboardInterrupt:
+                print()
+            except PWError as e:
+                registra(f"Browser: {str(e).splitlines()[0]}")
+
+
+if __name__ == "__main__":
+    try:
+        scelta = next((FINESTRE[x[2:]] for x in sys.argv[1:] if x[2:] in FINESTRE), None)
+        if scelta:
+            finestra_password(*scelta)
+        else:
+            menu()
+    except (KeyboardInterrupt, EOFError):
+        pass
