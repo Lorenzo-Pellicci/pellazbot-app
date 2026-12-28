@@ -255,7 +255,7 @@ nav,#b-ferma,#conto h2,#conto p,.breve{display:none} header #conto{display:flex}
   <label class="campo" id="dp-link">Link di uno o più articoli, o di una Lista dei desideri condivisa<textarea name="link" rows="4" autocomplete="off" spellcheck="false" placeholder="https://www.amazon.it/…/dp/…"></textarea></label>
   <p id="dp-estero">Vanno bene anche i link di Amazon.de, .fr, .es, .nl e .co.uk. Lì accetta qualche euro di spedizione: alla cassa può cambiare anche l'IVA.</p>
   <p id="dp-olanda" hidden>Amazon.nl consegna solo in Olanda e Belgio: con un indirizzo italiano il prodotto risulterà sempre non disponibile.</p>
-  <p id="dp-inglese" hidden>Amazon.co.uk: scrivi i limiti in euro, le sterline le converto io. Alla cassa si aggiungono dogana e IVA: contale in «Spedizione massima».</p>
+  <p id="dp-inglese" hidden>Amazon.co.uk: scrivi i limiti in euro, le sterline le converto io. Alla cassa si aggiungono dogana e IVA: contale in «Spedizione massima». La prima volta chiede il codice fiscale: lo scrivi tu nella finestra di Amazon.</p>
   <label class="campo" id="dp-tipo">Compra quando<select name="tipo"><option value="euro">Costa al massimo…<option value="calo">Cala dal prezzo attuale di almeno…<option value="singoli">Lista: un prezzo diverso per ogni articolo</select></label>
   <div class="due">
     <label class="campo" id="dp-euro">Prezzo massimo per pezzo, €<input name="prezzo_max" inputmode="decimal" autocomplete="off" placeholder="499,90"></label>
@@ -503,7 +503,7 @@ function frase() {
   if (!S.modo && !attivi && caccio()) return f.replaceChildren(el('b', 'fermo', 'Fermo'), 'Pronto a cercare cali di prezzo.');
   if (!S.modo) return f.replaceChildren(el('b', 'fermo', 'Fermo'), attivi ? `${attivi === 1 ? 'Un prodotto pronto' : attivi + ' prodotti pronti'} da controllare.` : 'Nessun prodotto attivo.');
   const cosa = S.modo === 'accesso' ? 'completa l\'accesso nella finestra aperta' : S.fermando ? (S.fase === 'acquisto' ? 'mi fermo appena finito questo ordine' : 'mi sto fermando')
-    : {controllo: 'sto guardando un prodotto', lista: 'sto leggendo la tua lista', acquisto: S.modo === 'cassa' ? 'sono alla cassa' : 'sto comprando', banca: 'la banca chiede di approvare il pagamento', password: 'Amazon chiede la password: completa la finestra aperta', attesa: 'in attesa del prossimo controllo'}[S.fase] || 'avvio il browser';
+    : {controllo: 'sto guardando un prodotto', lista: 'sto leggendo la tua lista', acquisto: S.modo === 'cassa' ? 'sono alla cassa' : 'sto comprando', dogana: 'Amazon chiede il codice fiscale per la dogana: scrivilo nella finestra aperta', banca: 'la banca chiede di approvare il pagamento', password: 'Amazon chiede la password: completa la finestra aperta', attesa: 'in attesa del prossimo controllo'}[S.fase] || 'avvio il browser';
   const uno = S.solo.length === 1 && S.prodotti.find(p => p.asin === S.solo[0]);
   f.replaceChildren(el('b', '', NOMI[S.modo]), cosa[0].toUpperCase() + cosa.slice(1) + '.' + (uno ? ` Solo «${uno.nome.slice(0, 40)}${uno.nome.length > 40 ? '…' : ''}».` : S.solo.length ? ` Solo ${S.solo.length} prodotti scelti.` : ''));
 }

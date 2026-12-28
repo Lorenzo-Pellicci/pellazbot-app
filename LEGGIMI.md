@@ -132,7 +132,8 @@ Incolla il link di Amazon.de, .fr, .es, .nl o .co.uk: vale per i prodotti e per 
 - **Olanda**: Amazon.nl consegna solo in Olanda e Belgio. Con un indirizzo italiano i suoi prodotti risultano sempre non disponibili.
 - **Regno Unito**: i limiti si scrivono in euro. Se Amazon.co.uk mostra sterline le converte con il cambio della Banca Centrale Europea; senza
   un cambio recente non compra. La banca può applicare un cambio un po' diverso. Dogana e IVA si aggiungono alla cassa: contale nella
-  «spedizione massima». Molti prodotti non vengono spediti in Italia. La cassa inglese non è ancora stata provata dal vero.
+  «spedizione massima». La prima volta Amazon chiede il codice fiscale per la dogana: il bot apre una finestra e aspetta 10 minuti che lo
+  scrivi tu. Non lo salva: lo conserva Amazon per gli ordini dopo. Molti prodotti non vengono spediti in Italia.
 - **Stesso articolo in due paesi**: sono due prodotti separati. Se tornano disponibili insieme il bot li compra tutti e due.
 - Prima di usare un paese in Reale fai una prova **Fino alla cassa**: le scritte della cassa cambiano da paese a paese.
 

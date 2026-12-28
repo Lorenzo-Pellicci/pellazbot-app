@@ -596,6 +596,13 @@ class ServeFinestra(ServeUtente):
         Exception.__init__(self, "Acquisto in una finestra visibile")
 
 
+class ServeDogana(ServeUtente):
+    """Amazon.co.uk vuole un documento per la dogana: lo scrivi tu, e Amazon lo ricorda per gli ordini dopo."""
+
+    def __init__(self):
+        Exception.__init__(self, "Amazon chiede il codice fiscale per la dogana")
+
+
 def resta_connesso(page) -> None:
     try:
         c = page.locator("input[name='rememberMe']").first
@@ -776,6 +783,41 @@ def rifiuta_prime(page) -> bool:
         except PWError:
             continue
     return False
+
+
+def dogana(page) -> bool:
+    """La pagina «Add ID for customs clearance», tra il prodotto e la cassa."""
+    return urllib.parse.urlsplit(page.url).path.rstrip("/").endswith("/kyc")
+
+
+def dogana_salvata(page) -> bool:
+    """Se Amazon ha già il tuo documento ed è quello scelto, prosegue. Non scrive niente e non salta la richiesta."""
+    try:
+        scelto = page.evaluate("""() => { const r = document.querySelector('input[type=radio]:checked'); if (!r) return '';
+          const l = r.closest('label') || (r.id && document.querySelector(`label[for="${CSS.escape(r.id)}"]`)); return l ? l.innerText.trim() : ''; }""")
+        b = page.locator("#kyc-xborder-continue-button input:not([disabled])").locator("visible=true").first
+        if not scelto or re.search(r"add a new|new id|skip|nuovo|salta", scelto, re.I) or not b.count():
+            return False
+        b.click(timeout=5000)
+        page.wait_for_url(lambda u: "/kyc" not in u, wait_until="commit", timeout=10000)
+        return True
+    except PWError:
+        return False
+
+
+def attendi_dogana(page, visibile: bool, avvisami: bool) -> None:
+    if not visibile:
+        raise ServeDogana
+    registra("Amazon chiede il codice fiscale per la dogana: aspetto che lo scrivi nella finestra.")
+    if avvisami:
+        notifica(f"🛃 PELLAZBOT\nAmazon chiede il codice fiscale per la dogana. Scrivilo nella finestra aperta sul PC entro {ATTESA_UTENTE // 60} minuti: poi continuo da solo.")
+    prima, fine, STATO["fase"] = STATO["fase"], time.time() + ATTESA_UTENTE, "dogana"
+    while time.time() < fine and not FERMA.is_set():
+        page.wait_for_timeout(500)
+        if not dogana(page):
+            STATO["fase"] = prima
+            return
+    raise ServeDogana
 
 
 STRUTTURA = """() => {
@@ -1004,10 +1046,17 @@ def compra(page, conf: dict, p: dict, reale: bool, visibile: bool = False) -> st
                 pass
             fine = time.time() + ATTESA_CASSA
             continue
-        if blocco(page):
+        serve_id = dogana(page)
+        if serve_id and dogana_salvata(page):
+            fine = time.time() + ATTESA_CASSA
+            continue
+        if serve_id or blocco(page):
             p["stato"], p["nota"] = "attivo", ""  # il pulsante dell'ordine non è stato premuto: si può riprovare
             salva(conf)
-            attendi_utente(page, visibile)
+            if serve_id:
+                attendi_dogana(page, visibile, reale and bool(conf.get("finestra")))
+            else:
+                attendi_utente(page, visibile)
             if not comincia():
                 return "annullato"
             fine = time.time() + ATTESA_CASSA
@@ -1145,6 +1194,11 @@ def controlla(ctx, page, conf: dict, p: dict, modo: str, visibile: bool = False)
 
 
 def interrotto(p: dict, modo: str) -> None:
+    if modo == "cassa":  # nella prova il pulsante dell'ordine non si preme mai
+        with SERRATURA:
+            p["stato"], p["nota"] = "attivo", ""
+            salva(leggi())
+        return avvisa(f"{p['nome']}\n\nProva interrotta prima della fine. Non ho ordinato niente.")
     msg = f"{p['nome']}\n\nInterrotto durante l'acquisto. Controlla «I miei ordini»: non riprovo da solo."
     if modo == "reale":
         notifica(f"⚠️ PELLAZBOT\n{msg}\n{indirizzo(p['asin'])}")
@@ -1160,7 +1214,8 @@ def con_finestra(pw, conf: dict, p: dict, modo: str, motivo: ServeUtente) -> boo
     else:
         if modo == "reale":
             notifica("🔑 PELLAZBOT\n" + msg)
-        avvisa(msg + "\n\nSe c'è, spunta «Resta connesso».")
+        avvisa(msg + ("\n\nScegli «Codice Fiscale» dal menu, scrivilo e premi Continue: Amazon lo ricorda per i prossimi ordini." if isinstance(motivo, ServeDogana)
+                      else "\n\nSe c'è, spunta «Resta connesso»."))
     ctx = apri_browser(pw, headless=False)
     try:
         controlla(ctx, ctx.pages[0] if ctx.pages else ctx.new_page(), conf, p, modo, visibile=True)
