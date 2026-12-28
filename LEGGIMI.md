@@ -8,6 +8,10 @@ Serve Windows 10 o 11. Dal repository: Code > Download ZIP, poi **estrai tutta l
 scarica da solo Python e ciò che manca, senza toccare il resto del PC. Se Windows avvisa che il file è sconosciuto: «Ulteriori
 informazioni» > «Esegui comunque». **Non passare mai ad altri la tua cartella `dati`.**
 
+Gli aggiornamenti si installano da soli quando spegni e riapri PELLAZBOT. In fondo a **Impostazioni** vedi la versione e, se qualcosa non è
+andato, il motivo. Se quella riga manca hai una copia vecchia: spegni PELLAZBOT, scarica di nuovo lo ZIP, estrailo in una cartella nuova, copiaci
+dentro la tua cartella `dati` e apri `Avvia.cmd`.
+
 ## Come si usa
 
 Doppio clic sull'icona **PELLAZBOT**: si apre l'HUD, senza finestre nere. Se chiudi la finestra **PELLAZBOT continua a lavorare**: resta
@@ -120,6 +124,22 @@ pagamento a [Keepa](https://keepa.com/api): la chiave si scrive in una finestra 
 - Ogni ricerca costa 5 gettoni: con 1 gettone al minuto cerca ogni 5 minuti, con 20 ogni minuto.
 - Le parole cercate sono intere: «ram» non trova «ceramica». Ne basta una nel titolo; quelle escluse hanno la precedenza.
 - Keepa non è istantaneo: alcuni errori durano pochi minuti e possono sfuggire. Amazon può annullare un ordine con prezzo sbagliato.
+
+## Corsia veloce
+
+Quando un prodotto torna disponibile ma finisce prima che il bot riesca a prenderlo, spesso ricompare poco dopo. In modalità Reale quel prodotto
+passa in corsia veloce: per 20 minuti viene controllato ogni 15 secondi circa, prima degli altri. Vale anche se in una lista un articolo rientra nei limiti.
+
+- Durata: 10, 20 o 30 minuti, oppure spenta, in **Impostazioni > Acquisti**. Al massimo 3 prodotti insieme, i più recenti.
+- Se finisce alla cassa, il bot riprova quando torna. Dopo 5 tentativi andati a vuoto lo mette in pausa e ti avvisa.
+- Se non riconosce la pagina della cassa non riprova: l'ordine potrebbe essere partito.
+
+## Ordini e storico dei prezzi
+
+- **Ordini**: ogni acquisto fatto in Reale, con prezzo, secondi ed esito, più il totale del mese. «Segna annullato» cambia solo questi totali: su Amazon
+  l'ordine si annulla a mano, e la spesa massima continua a contarlo finché non rimuovi il prodotto.
+- **Storico dei prezzi**: clicca sul nome di un prodotto (dal telefono: tocca la riga, poi l'icona del grafico). Parte dal primo controllo.
+- Tutto resta sul PC, in `dati/ordini.json` e `dati/storia.json`.
 
 ## Altri paesi: Germania, Francia, Spagna, Olanda e Regno Unito
 

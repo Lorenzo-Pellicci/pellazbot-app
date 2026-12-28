@@ -48,7 +48,7 @@ header button{background:transparent;border-color:transparent;color:#d3dfe4;font
 header .icona{color:#d3dfe4;width:40px;height:40px;padding:0} header .icona svg{width:22px;height:22px}
 #d-impostazioni{width:min(600px,94vw);padding-top:0} #d-impostazioni>.testa{position:sticky;top:0;z-index:1;display:flex;align-items:center;justify-content:space-between;background:var(--fondo);padding:18px 0 14px}
 #d-impostazioni section{display:grid;gap:10px;border-top:1px solid var(--linea);padding:18px 0} #d-impostazioni section>p{margin:0} #d-impostazioni h3{margin:0;font-size:16px;font-weight:650} h3 small{color:var(--fioco);font-size:13.5px;font-weight:500;margin-left:6px} #d-impostazioni .sbaglio:empty{display:none}
-#di-paesi{list-style:none;margin:0;padding:0} #di-paesi li,.voce{display:flex;align-items:center;gap:12px;min-height:46px} #di-paesi li+li{border-top:1px solid var(--linea)} #di-paesi b{font-weight:600} #di-paesi small{flex:1;color:var(--fioco);font-size:13.5px} #di-paesi small.attento{color:var(--attento);font-weight:600} .voce span{flex:1}
+#di-paesi{list-style:none;margin:0;padding:0} #di-paesi li,.voce{display:flex;align-items:center;gap:12px;min-height:46px} #di-paesi li+li{border-top:1px solid var(--linea)} #di-paesi b{font-weight:600} #di-paesi small{flex:1;color:var(--fioco);font-size:13.5px} #di-paesi small.attento{color:var(--attento);font-weight:600} .voce span{flex:1} .voce select{background:var(--fondo);border:1px solid var(--bordo);border-radius:6px;padding:7px 10px}
 header button:hover:not(:disabled){background:rgb(255 255 255/.11);border-color:transparent;color:#fff}
 header :focus-visible{outline-color:#fff}
 
@@ -122,11 +122,35 @@ body:not([data-modo=""]) #via{background:var(--fondo);color:var(--testo);border-
   .adesso{grid-area:a;align-self:end} .massimo{grid-area:m;align-self:start;font:400 13px/1.4 var(--ui)} .massimo span{display:inline} .massimo small{display:none} .manca{display:none}
 }
 
+/* bandiere, viste, ordini, scheda, primi passi */
+.bandiera{display:inline-block;width:18px;height:12px;border-radius:2px;margin-right:7px;vertical-align:-1px;flex:none;box-shadow:0 0 0 1px rgb(255 255 255/.16);background-size:cover}
+.bandiera[data-p=it]{background:linear-gradient(90deg,#1c8a4b 33.3%,#f2f2f2 0 66.6%,#c9303c 0)} .bandiera[data-p=fr]{background:linear-gradient(90deg,#2a4b9b 33.3%,#f2f2f2 0 66.6%,#d8363f 0)}
+.bandiera[data-p=de]{background:linear-gradient(#1b1b1b 33.3%,#cf2a2a 0 66.6%,#f0c02f 0)} .bandiera[data-p=nl]{background:linear-gradient(#b3293a 33.3%,#f2f2f2 0 66.6%,#2c4f96 0)} .bandiera[data-p=es]{background:linear-gradient(#bd2430 25%,#f2bf2e 0 75%,#bd2430 0)}
+.bandiera[data-p=uk]{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 12'%3E%3Cpath fill='%23223a78' d='M0 0h18v12H0z'/%3E%3Cpath stroke='%23fff' stroke-width='2.400' d='M0 0l18 12M18 0L0 12'/%3E%3Cpath stroke='%23c8283a' stroke-width='.9' d='M0 0l18 12M18 0L0 12'/%3E%3Cpath stroke='%23fff' stroke-width='4' d='M9 0v12M0 6h18'/%3E%3Cpath stroke='%23c8283a' stroke-width='2.200' d='M9 0v12M0 6h18'/%3E%3C/svg%3E")}
+.viste{display:flex;gap:4px} .viste button{border:0;background:none;padding:6px 10px;margin-left:-10px;font-size:16px;font-weight:650;color:var(--fioco);border-radius:6px} .viste button+button{margin-left:4px} .viste button:hover{color:var(--testo);background:var(--alto)} .viste [aria-pressed=true]{color:var(--testo);box-shadow:inset 0 -2px var(--azione);border-radius:6px 6px 0 0} .viste small{color:var(--fioco);font-size:14px;font-weight:400;margin-left:7px}
+#ordini{display:none;flex-direction:column;padding:14px 20px 0} body[data-pagina=ordini] #prodotti{display:none} body[data-pagina=ordini] #ordini{display:flex} #ordini>.testa{min-height:36px}
+.numeri{display:grid;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));gap:1px;background:var(--linea);border-block:1px solid var(--linea)} .numeri>div{background:var(--fondo);padding:12px 14px} .numeri>div:first-child{padding-left:0} .numeri dt{color:var(--fioco);font-size:13px} .numeri dd{margin:3px 0 0;font:600 20px/1.2 var(--cifre)} .numeri dd small{display:block;font:400 13px/1.4 var(--ui);color:var(--fioco)} dl{margin:0}
+#ordini .numeri{margin-top:12px} #o-lista{flex:1;overflow:auto;list-style:none;margin:0 -20px;padding:0 0 20px}
+.ordine{display:grid;grid-template-columns:42px minmax(0,1fr) auto 92px 136px;gap:0 14px;align-items:center;padding:10px 20px;border-bottom:1px solid var(--linea)} .ordine .totale{text-align:right;font:600 16px/1.2 var(--cifre)} .ordine button{font-size:13px;padding:5px 9px;justify-self:end} .ordine small{color:var(--fioco);font-size:13px}
+.esitoo{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:var(--fioco);white-space:nowrap} .esitoo svg,#registro svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;flex:none} .esitoo[data-t=ok]{color:var(--ok)} .esitoo[data-t=male]{color:var(--male)} .esitoo[data-t=attento]{color:var(--attento)}
+.ordine.annullato :is(.foto,.nome,.totale){opacity:.55} .ordine.annullato .totale{text-decoration:line-through}
+.nome.apribile{cursor:pointer} .nome.apribile:hover{color:var(--azione)} .limiti.caldo,.caldo{color:var(--attento);font-weight:600}
+#d-scheda{width:min(720px,94vw)} #d-scheda .capo{display:grid;grid-template-columns:64px minmax(0,1fr) auto;gap:14px;align-items:start} #d-scheda .capo .foto{width:64px;height:64px} #d-scheda h2{font-size:17px;line-height:1.35;overflow-wrap:anywhere} #d-scheda .capo p{margin:0}
+#d-scheda .numeri{margin:16px 0} #di-versione{color:var(--fioco);font-size:13.5px} #di-versione.attento{color:var(--attento)} #ds-periodo{display:flex;gap:4px;margin-bottom:8px} #ds-periodo button{font-size:13px;padding:4px 10px} #ds-periodo [aria-pressed=true]{background:var(--alto);border-color:var(--fioco)}
+#ds-grafico{position:relative;min-height:60px} #ds-grafico svg{display:block;width:100%;touch-action:pan-y} #ds-grafico text{font:12px var(--ui);fill:var(--fioco);paint-order:stroke;stroke:var(--fondo);stroke-width:5px;stroke-linejoin:round} #ds-grafico .vuoto{padding:34px 10px}
+#ds-dito{position:absolute;pointer-events:none;background:var(--alto);border:1px solid var(--bordo);border-radius:6px;padding:6px 9px;font-size:13px;white-space:nowrap;top:4px} #ds-dito b{display:block;font:600 15px var(--cifre)}
+.legenda{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:13px;color:var(--fioco);margin-top:6px} .legenda i{display:inline-block;width:14px;height:6px;border-radius:2px;margin-right:6px;vertical-align:2px}
+#d-scheda details{margin-top:12px} #d-scheda summary{cursor:pointer;color:var(--azione);font-weight:600} #d-scheda table{width:100%;border-collapse:collapse;margin-top:8px;font-size:13.5px} #d-scheda td{padding:6px 0;border-top:1px solid var(--linea)} #d-scheda td:last-child{text-align:right}
+#passi{list-style:none;margin:6px 0 0;padding:0} #passi li{display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:2px 12px;align-items:center;padding:14px 0;border-top:1px solid var(--linea)} #passi i{grid-row:1/3;width:28px;height:28px;border-radius:50%;border:1px solid var(--bordo);display:grid;place-items:center;font:600 14px var(--cifre)} #passi .fatto i{background:var(--ok-piano);border-color:var(--ok);color:var(--ok)} #passi small{grid-column:2;color:var(--fioco);font-size:13.5px} #passi button{grid-row:1/3;grid-column:3}
+#solo-importanti{display:flex;align-items:center;gap:7px;font-size:13px;color:var(--fioco);cursor:pointer} #solo-importanti input{width:16px;height:16px;margin:0}
+
 /* registro */
 #diario{display:flex;flex-direction:column;padding:14px 20px 0;border-left:1px solid var(--linea)} #diario h2{line-height:36px}
 #registro{overflow:auto;flex:1;margin:8px -20px 0;padding:0 20px 20px;list-style:none;font-size:13px}
-#registro li{display:grid;grid-template-columns:56px minmax(0,1fr);gap:8px;padding:7px 0;border-top:1px solid var(--linea);overflow-wrap:anywhere;white-space:pre-line}
+#registro li{display:grid;grid-template-columns:16px 56px minmax(0,1fr);gap:8px;padding:7px 0;border-top:1px solid var(--linea);overflow-wrap:anywhere;white-space:pre-line}
 #registro time{color:var(--fioco)} #registro .vecchio span{color:var(--fioco)} #registro .avviso span{font-weight:600} #registro .errore span{color:var(--male);font-weight:600}
+#registro svg{margin-top:1px;color:var(--fioco)} #registro [data-g=ordine] svg,#registro [data-g=ordine] span{color:var(--ok)} #registro [data-g=male] svg,#registro [data-g=male] span{color:var(--male)} #registro :is([data-g=attento],[data-g=corsia]) svg{color:var(--attento)} #registro [data-g=lista] svg{color:var(--azione)}
+#registro.importanti :is([data-g=info],[data-g=prezzo],[data-g=lista]){display:none}
 
 /* finestre */
 dialog{background:var(--fondo);color:var(--testo);border:1px solid var(--linea);border-radius:10px;padding:24px;width:min(490px,92vw);max-height:92vh;overflow:auto;box-shadow:0 18px 50px rgb(8 18 23/.3)}
@@ -170,15 +194,17 @@ nav,#b-ferma,.breve{display:none}
   #b-ferma:hover:not(:disabled){background:rgb(0 0 0/.42)}
   body:not([data-modo=""]) header{background:var(--m)}
   main{display:block} main>section{display:none!important}
-  body[data-pagina=prodotti] #prodotti,body[data-pagina=diario] #diario,body[data-pagina=guida] #guida{display:block!important}
-  nav{display:grid;grid-template-columns:repeat(3,1fr);position:fixed;inset:auto 0 0;z-index:4;background:var(--fondo);border-top:1px solid var(--linea);padding-bottom:env(safe-area-inset-bottom)}
+  body[data-pagina=prodotti] #prodotti,body[data-pagina=ordini] #ordini,body[data-pagina=diario] #diario,body[data-pagina=guida] #guida{display:block!important}
+  nav{display:grid;grid-template-columns:repeat(4,1fr);position:fixed;inset:auto 0 0;z-index:4;background:var(--fondo);border-top:1px solid var(--linea);padding-bottom:env(safe-area-inset-bottom)}
   nav button{position:relative;height:64px;border:0;border-radius:0;background:none;padding:6px 0 0;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:13px;font-weight:500;color:var(--fioco)}
   nav button:hover:not(:disabled){background:none} nav svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
   nav button[aria-current=page]{color:var(--azione);font-weight:650} nav button[aria-current=page]::before{content:"";position:absolute;top:-1px;width:48px;height:2px;background:var(--azione)}
   nav button.nuovo::after{content:"";position:absolute;top:8px;left:calc(50% + 10px);width:10px;height:10px;border-radius:50%;background:var(--male);border:2px solid var(--fondo)}
-  #prodotti,#diario{padding:14px 16px 20px;border:0} #lista,#registro{overflow:visible;margin-inline:-16px;padding-inline:0} #registro{font-size:14.5px;padding-inline:16px} #registro li{grid-template-columns:64px minmax(0,1fr)}
+  .viste [aria-pressed=false]{display:none} .viste button,.viste button+button{margin-left:-10px;pointer-events:none;box-shadow:none!important}
+  .numeri{grid-template-columns:1fr 1fr!important} .numeri>div:nth-child(odd){padding-left:0} .numeri>div:last-child:nth-child(odd){grid-column:1/-1} #o-lista{overflow:visible;margin-inline:-16px} .ordine{grid-template-columns:42px minmax(0,1fr) auto;grid-template-areas:"f n t" "f e e" "f b b";gap:4px 12px;padding:12px 16px} .ordine .foto{grid-area:f;align-self:start} .ordine>.testi{grid-area:n} .ordine .totale{grid-area:t} .ordine .esitoo{grid-area:e;white-space:normal} .ordine button{grid-area:b;justify-self:start}
+  #ordini,#prodotti,#diario{padding:14px 16px 20px;border:0} #lista,#registro{overflow:visible;margin-inline:-16px;padding-inline:0} #registro{font-size:14.5px;padding-inline:16px} #registro li{grid-template-columns:18px 60px minmax(0,1fr)}
   .elenco{position:static;padding:9px 10px 9px 6px} .elenco b{display:block} .elenco .apri{min-height:44px}
-  #filtri{display:grid;grid-template-columns:1fr 1fr;margin-top:12px} #filtri input{grid-column:1/-1} #filtri :is(input,select){min-width:0;min-height:44px}
+  #filtri{display:grid;grid-template-columns:1fr 1fr;margin-top:12px} #filtri input,#filtri select:last-child{grid-column:1/-1} #filtri :is(input,select){min-width:0;min-height:44px}
   .riga{grid-template-columns:46px minmax(0,1fr) auto;grid-template-areas:"f t a" "f t m" "z z z";column-gap:12px;padding:11px 16px;cursor:pointer} .foto{width:46px;height:46px;align-self:start}
   .riga:hover:not(.affare,.ora){background:none} .adesso{font-size:17px;align-self:start} .massimo{font-size:13px}
   .esito,.limiti{display:block;font-size:13.5px} .limiti::before{content:none} .nota{font-size:13.5px}
@@ -188,7 +214,7 @@ nav,#b-ferma,.breve{display:none}
   .icona{width:44px;height:44px}
   #guida{overflow:visible;border:0;background:var(--fondo)} #comando{padding:12px 16px 18px} #radar{height:200px} #modi label{padding-block:11px} #spiega{min-height:0;font-size:14px} #ritmo select{min-height:44px} #via{min-height:52px;font-size:17px} body:not([data-modo=""]) #via{display:none}
   .riquadro{padding:16px}
-  #d-impostazioni{width:100%;padding-top:0} #di-paesi li{min-height:56px}
+  #d-impostazioni,#d-scheda{width:100%} #d-impostazioni{padding-top:0} #di-paesi li{min-height:56px}
   dialog{width:100%;max-width:none;margin:auto 0 0;max-height:92dvh;border-radius:14px 14px 0 0;padding:22px 16px calc(16px + env(safe-area-inset-bottom));overscroll-behavior:contain} .fondo button{flex:1 1 auto;min-height:48px}
   #avvisi{left:12px;right:12px;width:auto;bottom:calc(76px + env(safe-area-inset-bottom))}
 }
@@ -232,18 +258,25 @@ nav,#b-ferma,.breve{display:none}
   </section>
 
   <section id="prodotti" aria-label="Prodotti">
-    <div class="testa"><h2>Prodotti<small id="quanti"></small></h2><button id="b-aggiungi" class="pieno">Aggiungi</button></div>
+    <div class="testa"><div class="viste"><button type="button" data-vista="prodotti">Prodotti<small id="quanti"></small></button><button type="button" data-vista="ordini">Ordini</button></div><button id="b-aggiungi" class="pieno">Aggiungi</button></div>
     <div id="filtri" hidden>
       <input id="cerca" type="search" placeholder="Cerca per nome" aria-label="Cerca per nome" autocomplete="off">
       <select id="mostra" aria-label="Quali prodotti mostrare"><option value="">Tutti<option value="attivo">Da comprare<option value="vendita">In vendita ora<option value="sospeso">In pausa<option value="ordine">Ordinati</select>
+      <select id="luogo" aria-label="Paese"></select>
       <select id="ordina" aria-label="Ordine"><option value="">Come aggiunti<option value="vicini">Più vicini al prezzo<option value="nome">Per nome</select>
     </div>
     <div id="colonne" aria-hidden="true"><span>Prodotto</span><span>Adesso</span><span>Compro a</span><span>Deve scendere</span></div>
     <ul id="lista"></ul>
   </section>
 
+  <section id="ordini" aria-label="Ordini">
+    <div class="testa"><div class="viste"><button type="button" data-vista="prodotti">Prodotti</button><button type="button" data-vista="ordini">Ordini<small id="o-quanti"></small></button></div></div>
+    <dl class="numeri" id="o-numeri"></dl>
+    <ul id="o-lista"></ul>
+  </section>
+
   <section id="diario" aria-label="Registro">
-    <h2>Registro</h2>
+    <div class="testa"><h2>Registro</h2><label id="solo-importanti"><input type="checkbox">Solo importanti</label></div>
     <ol id="registro"></ol>
   </section>
 </main>
@@ -341,9 +374,11 @@ nav,#b-ferma,.breve{display:none}
 
   <section id="di-acquisti"><h3>Acquisti</h3>
     <div class="voce"><span id="di-limiti"></span><button type="button" id="di-modifica">Modifica</button></div>
+    <label class="voce"><span>Corsia veloce: quando un prodotto torna e non riesco a prenderlo, lo controllo ogni 15 secondi</span><select id="di-corsia"><option value="0">Spenta<option value="10">per 10 minuti<option value="20">per 20 minuti<option value="30">per 30 minuti</select></label>
     <label class="spunta"><input type="checkbox" id="di-finestra"><span>Mostra la finestra durante gli acquisti. Serve se la banca vuole un'approvazione: ogni acquisto parte qualche secondo più tardi.</span></label>
     <p class="sbaglio" role="alert"></p>
   </section>
+  <section><div class="voce"><span>Guida ai primi passi</span><button type="button" id="di-guida">Apri</button></div><p id="di-versione"></p></section>
 </dialog>
 
 <dialog id="d-keepa"><form method="dialog">
@@ -368,8 +403,26 @@ nav,#b-ferma,.breve{display:none}
   <div class="fondo"><button type="button" id="dk-spegni">Spegni</button><button type="button" data-chiudi>Chiudi</button><button class="pieno" id="dk-ok"></button></div>
 </form></dialog>
 
+<dialog id="d-scheda" aria-labelledby="ds-nome">
+  <div class="capo"><div id="ds-foto"></div><div><h2 id="ds-nome"></h2><p id="ds-dove"></p></div><button type="button" data-chiudi>Chiudi</button></div>
+  <dl class="numeri" id="ds-numeri"></dl>
+  <div id="ds-periodo" role="group" aria-label="Periodo"><button type="button" data-ore="24">24 ore</button><button type="button" data-ore="168">7 giorni</button><button type="button" data-ore="0">Tutto</button></div>
+  <div id="ds-grafico"></div>
+  <details id="ds-elenco"><summary>Tutti i cambiamenti</summary><table><tbody></tbody></table></details>
+  <div class="fondo"><button type="button" id="ds-modifica">Modifica i limiti</button></div>
+</dialog>
+
+<dialog id="d-passi" aria-labelledby="dg-titolo">
+  <h2 id="dg-titolo">Primi passi</h2>
+  <p>Quattro passi e PELLAZBOT è pronto. Puoi riaprire questa guida da Impostazioni.</p>
+  <ol id="passi"></ol>
+  <p class="sbaglio" role="alert"></p>
+  <div class="fondo"><button type="button" class="pieno" id="dg-fine"></button></div>
+</dialog>
+
 <nav aria-label="Schede">
   <button data-vai="prodotti" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h10l8 7-8 7H3zM14.500 12h.01"/></svg>Prodotti</button>
+  <button data-vai="ordini"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8l8-4 8 4v8l-8 4-8-4zM4 8l8 4 8-4M12 12v8"/></svg>Ordini</button>
   <button data-vai="guida"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4"/></svg>Comandi</button>
   <button data-vai="diario"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg>Registro</button>
 </nav>
@@ -415,28 +468,37 @@ const distanza = (v, p) => v.ok ? 0.62 : v.vendibile ? 0.68 + 0.24 * Math.min(1,
 
 /* ---------- righe ---------- */
 const ICONE = {
+  grafico: 'M4 4v16h16M7 15l4-5 3 3 5-7', ordine: 'M4 8l8-4 8 4v8l-8 4-8-4zM4 8l8 4 8-4M12 12v8', male: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM9 9l6 6M15 9l-6 6', attento: 'M12 4l9 16H3zM12 10v4M12 17v.01', corsia: 'M13 3L5 14h6l-1 7 8-11h-6z',
+  lista: 'M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01', prezzo: 'M4 5h9l7 7-7 7H4zM14.500 12h.01', info: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 11v5M12 8v.01', ok: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM8 12.200l2.800 2.800 5.200-5.800',
   scelto: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM8 12.200l2.800 2.800 5.200-5.800',
   solo: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM10 8.5l5.500 3.500-5.500 3.500z',
   pausa: 'M8 5v14M16 5v14', riprendi: 'M7 5l12 7-12 7z', stella: 'M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.9-5.2-2.8-5.2 2.8 1-5.9L3.500 9.700l5.900-.8z',
   matita: 'M4 20l1-4L16.500 4.500l3 3L8 19zM14.500 6.500l3 3', cestino: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5'};
+function svg(tag, dati = {}, testo) { const e = document.createElementNS('http://www.w3.org/2000/svg', tag); for (const [k, v] of Object.entries(dati)) e.setAttribute(k, v); if (testo != null) e.textContent = testo; return e; }
+function segno(nome) { const s = svg('svg', {viewBox: '0 0 24 24', 'aria-hidden': 'true'}); s.append(svg('path', {d: ICONE[nome] || ICONE.info})); return s; }
 function icona(nome, titolo, fai) {
-  const b = el('button', 'icona'), s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), p = document.createElementNS(s.namespaceURI, 'path');
-  s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('aria-hidden', 'true'); p.setAttribute('d', ICONE[nome]); s.append(p); b.append(s);
+  const b = el('button', 'icona'); b.append(segno(nome));
   b.type = 'button'; b.title = titolo; b.setAttribute('aria-label', titolo); b.onclick = fai; return b;
 }
 const paese = x => x.split('.')[1] || '', dominio = p => p === 'uk' ? 'co.uk' : p || 'it';   // paese vuoto: Amazon.it
+function bandiera(x) { const b = el('span', 'bandiera'), n = 'Amazon.' + dominio(paese(x)); b.dataset.p = paese(x) || 'it'; b.title = n; b.setAttribute('role', 'img'); b.setAttribute('aria-label', n); return b; }
+const piuPaesi = () => S.prodotti.some(p => paese(p.asin)) || S.elenchi.some(e => paese(e.id));
+const caldo = p => { const f = (S.caldi || {})[p.asin]; return f && p.stato === 'attivo' ? Math.max(1, Math.ceil((f - Date.now() / 1000 - scarto) / 60)) : 0; };
 function scheda(p, l) {
   const li = el('li', 'riga' + (S.asin === p.asin && S.modo ? ' ora' : '') + (p.stato === 'sospeso' ? ' ferma' : '') + (l.tono === 'ok' && p.stato === 'attivo' ? ' affare' : '')), v = p.visto, tel = stretto.matches;
   li.dataset.tono = l.tono;
   if (p.foto) { const i = el('img', 'foto'); i.src = p.foto; i.alt = ''; i.referrerPolicy = 'no-referrer'; li.append(i); }
   else li.append(el('div', 'foto vuota', p.nome[0]));
 
-  const testo = el('div', 'testi'), nome = el('div', 'nome', p.nome), breve = /sopra il massimo/.test(l.testo) ? 'Sopra il massimo' : l.testo; nome.title = p.nome;
+  const testo = el('div', 'testi'), nome = el('div', 'nome'), breve = /sopra il massimo/.test(l.testo) ? 'Sopra il massimo' : l.testo; nome.title = p.nome;
+  if (piuPaesi()) nome.append(bandiera(p.asin)); nome.append(p.nome);
+  if (!tel) { nome.classList.add('apribile'); nome.setAttribute('role', 'button'); nome.tabIndex = 0; nome.title = 'Vedi lo storico dei prezzi'; nome.onclick = () => apriScheda(p.asin); nome.onkeydown = ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); apriScheda(p.asin); } }; }
   testo.append(nome); if (tel) testo.append(el('span', 'esito', l.testo)); testo.append(el('span', 'esito' + (tel ? ' breve' : ''), breve));
   const e = S.elenchi.find(x => x.id === p.elenco), come = !tel && e && e.limiti.spedizione_max === p.spedizione_max && String(e.limiti.venditori) === String(p.venditori);   // uguali alla lista: sono già scritti lì
-  const altro = [paese(p.asin) && 'Amazon.' + dominio(paese(p.asin)), p.quantita > 1 && (p.presi ? `ordinati ${p.presi} su ${p.quantita}` : p.quantita + ' pezzi'), !come && venditori(p.venditori), !come && 'spedizione max ' + euro(p.spedizione_max), p.keepa && (p.keepa.simili ? 'articoli simili circa ' : 'di solito ') + euro(p.keepa.media),
+  const altro = [p.quantita > 1 && (p.presi ? `ordinati ${p.presi} su ${p.quantita}` : p.quantita + ' pezzi'), !come && venditori(p.venditori), !come && 'spedizione max ' + euro(p.spedizione_max), p.keepa && (p.keepa.simili ? 'articoli simili circa ' : 'di solito ') + euro(p.keepa.media),
     p.stato === 'attivo' && S.prioritari.includes(p.asin) && 'ogni ' + durata(S.ritmo_prioritario), p.stato === 'attivo' && v && 'visto alle ' + new Date(v.ora * 1000).toLocaleTimeString('it-IT', {hour: '2-digit', minute: '2-digit'})].filter(Boolean).join(' · ');
   if (altro) testo.append(el('span', 'limiti', altro));
+  if (caldo(p)) testo.append(el('div', 'nota caldo', `Corsia veloce: ancora ${caldo(p)} min`));
   if (p.nota && p.stato !== 'attivo' && l.tono !== 'vivo') testo.append(el('div', 'nota', p.nota));
   li.append(testo);
 
@@ -456,6 +518,7 @@ function scheda(p, l) {
   az.append(icona('matita', 'Modifica i limiti', () => apriProdotto(S.prodotti.find(x => x.asin === p.asin) || p)), icona('cestino', 'Rimuovi', () => chiedi({titolo: 'Rimuovere il prodotto?', ok: 'Rimuovi',
     testo: p.nome + (p.totale || p.gia_speso ? '\n\nI suoi ' + euro((p.totale || 0) + (p.gia_speso || 0)) + ' non conteranno più nella spesa. L\'ordine su Amazon, se esiste, resta.' : ''),
     fai: () => manda('prodotto', {azione: 'rimuovi', asin: p.asin})})));
+  if (tel) az.prepend(icona('grafico', 'Storico dei prezzi', () => apriScheda(p.asin)));
   li.append(az);
   if (stretto.matches) {   // telefono: si tocca la riga per dettagli e pulsanti
     const apriChiudi = () => { const si = !aperte.has(p.asin); aperte[si ? 'add' : 'delete'](p.asin); li.classList.toggle('aperta', si); nome.setAttribute('aria-expanded', si); };
@@ -473,17 +536,19 @@ const righe = new Map(), scelti = new Set();   // scelti: con il pulsante ▶, p
 const ORDINE = ['acquistato', 'non_pagato', 'da_verificare', 'in_corso'];
 const distacco = p => p.visto && p.visto.prezzo && p.prezzo_max ? p.visto.prezzo / p.prezzo_max : Infinity;
 function lista() {
-  const ul = $('#lista'), cerca = $('#cerca').value.trim().toLowerCase(), m = $('#mostra').value, o = $('#ordina').value;
-  $('#filtri').hidden = S.prodotti.length < 7 && !cerca && !m && !o;
-  let quali = S.prodotti.filter(p => (!cerca || p.nome.toLowerCase().includes(cerca)) && (!m || p.stato === m || m === 'ordine' && ORDINE.includes(p.stato) || m === 'vendita' && p.stato === 'attivo' && p.visto && p.visto.vendibile));
+  const ul = $('#lista'), cerca = $('#cerca').value.trim().toLowerCase(), m = $('#mostra').value, o = $('#ordina').value, sel = $('#luogo'), qui = ['it', 'de', 'fr', 'es', 'nl', 'uk'].filter(x => S.prodotti.some(p => (paese(p.asin) || 'it') === x));
+  if (sel.dataset.v !== qui.join()) { const v = sel.value; sel.replaceChildren(...[['', 'Ogni paese'], ...qui.map(x => [x, 'Amazon.' + dominio(x)])].map(([x, t]) => { const n = el('option', '', t); n.value = x; return n; })); sel.value = qui.includes(v) ? v : ''; sel.dataset.v = qui.join(); }
+  sel.hidden = qui.length < 2; const luogo = sel.value;
+  $('#filtri').hidden = S.prodotti.length < 7 && !cerca && !m && !o && !luogo;
+  let quali = S.prodotti.filter(p => (!cerca || p.nome.toLowerCase().includes(cerca)) && (!luogo || (paese(p.asin) || 'it') === luogo) && (!m || p.stato === m || m === 'ordine' && ORDINE.includes(p.stato) || m === 'vendita' && p.stato === 'attivo' && p.visto && p.visto.vendibile));
   if (o === 'nome') quali.sort((a, b) => a.nome.localeCompare(b.nome, 'it')); else if (o) quali.sort((a, b) => distacco(a) - distacco(b) || 0);
   $('#quanti').textContent = !S.prodotti.length ? '' : quali.length === S.prodotti.length ? quali.length : quali.length + ' di ' + S.prodotti.length;
   const riga = p => {
-    const l = lettura(p), f = JSON.stringify([p, l, S.asin === p.asin && S.modo, !S.modo && scelti.has(p.asin), !S.modo, S.prioritari.includes(p.asin)]), c = righe.get(p.asin);
+    const l = lettura(p), f = JSON.stringify([p, l, S.asin === p.asin && S.modo, !S.modo && scelti.has(p.asin), !S.modo, S.prioritari.includes(p.asin), piuPaesi(), caldo(p)]), c = righe.get(p.asin);
     if (c && c.f === f) return c.li;
     const li = scheda(p, l); righe.set(p.asin, {f, li}); return li;
   };
-  const filtro = !!(cerca || m), nodi = [];   // prima le liste, chiuse o aperte, poi i prodotti singoli; cercando si apre tutto
+  const filtro = !!(cerca || m || luogo), nodi = [];   // prima le liste, chiuse o aperte, poi i prodotti singoli; cercando si apre tutto
   for (const e of S.elenchi) {
     const suoi = quali.filter(p => p.elenco === e.id), testa = testeE.get(e.id), si = filtro || apertiE.has(e.id); if (filtro && !suoi.length) continue;
     testa.querySelector('.apri').setAttribute('aria-expanded', si); nodi.push(testa); if (si) nodi.push(...suoi.map(riga));
@@ -540,17 +605,21 @@ const errore = (dove, testo) => $(dove + ' .sbaglio').textContent = testo;
 $('#di-paesi').append(...PAESI.map(([x, nome]) => {
   const li = el('li'), b = el('button', '', 'Accedi'); b.type = 'button'; b.setAttribute('aria-label', 'Accedi ad Amazon.' + dominio(x));
   b.onclick = async () => { errore('#di-account', ''); try { await manda('accedi', {paese: x}); } catch (e) { errore('#di-account', e.message); } };
-  li.append(el('b', '', 'Amazon.' + dominio(x)), el('small'), b); li.dataset.nome = nome; return li;
+  li.append(bandiera('x.' + x), el('b', '', 'Amazon.' + dominio(x)), el('small'), b); li.dataset.nome = nome; return li;
 }));
 function impostazioni() {
   const usati = new Set([...S.prodotti.map(p => paese(p.asin)), ...S.elenchi.map(e => paese(e.id))]);
-  PAESI.forEach(([x, nome], i) => { const li = $('#di-paesi').children[i], s = li.children[1], via = (S.scollegati || []).includes(x);
+  PAESI.forEach(([x, nome], i) => { const li = $('#di-paesi').children[i], s = li.children[2], via = (S.scollegati || []).includes(x);
     s.textContent = via ? 'Non collegato: accedi' : nome + (usati.has(x) ? ', in uso' : ''); s.className = via ? 'attento' : '';
     li.lastChild.disabled = !!S.modo; li.lastChild.title = S.modo ? 'Prima ferma PELLAZBOT' : ''; });
   $('#di-account').hidden = $('#di-auto').hidden = remoto; $('#dal-pc').hidden = !remoto;
   $('#da-stato').textContent = S.automatico ? 'acceso' : 'spento'; $('#da-dimentica').hidden = !S.automatico; $('#da-salva').textContent = S.automatico ? 'Cambia password' : 'Salva password';
   $('#di-limiti').textContent = `Spesa massima ${euro(S.spesa_massima)}, un controllo ogni ${S.intervallo} secondi.`;
   if (!$('#di-finestra').disabled) $('#di-finestra').checked = S.finestra;
+  const V = S.versione, vp = $('#di-versione'); vp.hidden = !V;
+  if (V) { const quando = V.cercato ? new Date(V.cercato * 1000).toLocaleString('it-IT', {day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'}) : '';
+    vp.className = V.errore ? 'attento' : ''; vp.textContent = V.sviluppo ? 'Copia di sviluppo: non si aggiorna da sola.' : V.errore ? `Aggiornamento non riuscito il ${quando}: ${V.errore}. Riprovo alla prossima accensione.` : `Versione ${V.codice || 'iniziale'}${quando ? ', aggiornamenti cercati il ' + quando : ''}.`; }
+  if (document.activeElement !== $('#di-corsia')) $('#di-corsia').value = String(S.corsia ?? 20);
   canali();
 }
 
@@ -626,7 +695,7 @@ function disegna() {
   $('meta[name=theme-color]').content = getComputedStyle($('header')).backgroundColor;
   $('#speso').textContent = euro(S.speso); $('#su').textContent = 'su ' + euro(S.spesa_massima);
   $('#barra').style.width = (S.spesa_massima ? Math.min(100, S.speso / S.spesa_massima * 100) : 0) + '%';
-  ritmo(); caccia(); impostazioni(); elenchi(); lista();
+  ritmo(); caccia(); impostazioni(); elenchi(); lista(); ordini(); passi();
   const acc = $('#d-accesso');
   if (S.modo === 'accesso' && !acc.open) acc.showModal(); else if (S.modo !== 'accesso' && acc.open) acc.close();
 }
@@ -634,7 +703,7 @@ function disegna() {
 function eventi(nuovi, primo) {
   const r = $('#registro');
   for (const e of nuovi) {
-    const li = el('li', e.tipo); li.append(el('time', '', e.ora), el('span', '', e.testo)); r.prepend(li);
+    const li = el('li', e.tipo); li.dataset.g = e.genere || 'info'; li.append(segno(li.dataset.g), el('time', '', e.ora), el('span', '', e.testo)); r.prepend(li);
     if (!primo && e.tipo !== 'vecchio' && (e.tipo === 'avviso' || e.tipo === 'errore') && document.body.dataset.pagina !== 'diario') $('nav [data-vai=diario]').classList.add('nuovo');
     if (!primo && (e.tipo === 'avviso' || e.tipo === 'errore')) avvisa(e.testo, e.tipo === 'errore' || /RIFIUTATO|Interrotto|Errore/.test(e.testo));
   }
@@ -716,7 +785,7 @@ function chiedi({titolo, testo, ok, fai}) {
   apri('#d-conferma', {}, fai);
 }
 document.querySelectorAll('#modi input').forEach(i => i.onchange = () => S && disegna());
-for (const i of ['#cerca', '#mostra', '#ordina']) $(i).oninput = () => S && lista();
+for (const i of ['#cerca', '#mostra', '#luogo', '#ordina']) $(i).oninput = () => S && lista();
 $('#b-aggiungi').onclick = () => S && apriProdotto();
 $('#b-impostazioni').onclick = () => { if (!S) return; document.querySelectorAll('#d-impostazioni .sbaglio').forEach(x => x.textContent = ''); impostazioni(); $('#d-impostazioni').showModal(); };
 $('#d-impostazioni').addEventListener('close', () => { if (S.notifiche.abbina.codice) prova(() => manda('notifiche', {azione: 'annulla'})); });
@@ -728,8 +797,11 @@ for (const n of ['telegram', 'discord']) {
 }
 $('#dn-prova').onclick = async () => { if (await canale($('#dn-prova'), {azione: 'prova'}, 'Invio…')) errore('#di-notifiche', 'Inviata: controlla i canali accesi.'); };
 function limiti(perche) { apri('#d-limiti', {spesa: cifra(S.spesa_massima), intervallo: S.intervallo}, d => manda('impostazioni', d)); if (perche) $('#d-limiti .sbaglio').textContent = perche; }
+{ const c = $('#solo-importanti input'), metti = () => $('#registro').classList.toggle('importanti', c.checked); try { c.checked = localStorage.importanti === '1'; } catch {} metti(); c.onchange = () => { metti(); try { localStorage.importanti = c.checked ? '1' : ''; } catch {} }; }
 $('#b-limiti').onclick = () => S && limiti();
 $('#di-modifica').onclick = () => limiti();
+$('#di-corsia').onchange = async ev => { errore('#di-acquisti', ''); const c = ev.currentTarget, v = c.value; c.blur(); try { await manda('impostazioni', {corsia: v}); } catch (x) { errore('#di-acquisti', x.message); } };
+$('#di-guida').onclick = () => { $('#d-impostazioni').close(); apriPassi(); };
 $('#di-finestra').onchange = async ev => { const c = ev.currentTarget; c.disabled = true; errore('#di-acquisti', '');
   try { await manda('impostazioni', {finestra: c.checked}); } catch (x) { errore('#di-acquisti', x.message); } c.disabled = false; c.checked = S.finestra; };
 async function password(b, azione, dire) { b.disabled = true; errore('#di-auto', dire); try { await manda('password', {azione}); errore('#di-auto', ''); } catch (x) { errore('#di-auto', x.message); } b.disabled = false; }
@@ -754,6 +826,104 @@ function avvia() {   // nessuno scelto: tutti
   prova(() => manda('avvia', {modo, solo}));
 }
 
+/* ---------- ordini ---------- */
+let ordiniV = null, ordiniL = [];
+const ESITI = {acquistato: ['ok', 'ok', 'Confermato'], non_pagato: ['male', 'male', 'Pagamento rifiutato'], da_verificare: ['attento', 'attento', 'Da controllare'], in_corso: ['attento', 'attento', 'Da controllare']};
+const contano = o => !o.annullato && o.esito !== 'non_pagato' && o.totale;
+const casella = (a, b, c) => { const d = el('div'), dd = el('dd', '', b); if (c) dd.append(el('small', '', c)); d.append(el('dt', '', a), dd); return d; };
+async function leggiDal(via) { const r = await fetch('/api/' + via, {headers: {'X-Chiave': CHIAVE}}); if (!r.ok) throw new Error('Non riesco a leggere i dati.'); return r.json(); }
+async function ordini() {
+  if (S.ordini === undefined || ordiniV === S.ordini) return;
+  const v = ordiniV = S.ordini;
+  try { ordiniL = (await leggiDal('ordini')).ordini.reverse(); } catch { ordiniV = null; return; }
+  if (v !== ordiniV) return;
+  const ora = new Date(), mese = ordiniL.filter(o => { const d = new Date(o.ora * 1000); return d.getMonth() === ora.getMonth() && d.getFullYear() === ora.getFullYear(); }), t = ordiniL.map(o => o.secondi).filter(Boolean);
+  const buoni = mese.filter(contano);
+  $('#o-quanti').textContent = ordiniL.length || '';
+  $('#o-numeri').hidden = !ordiniL.length;
+  $('#o-numeri').replaceChildren(casella('Speso in ' + ora.toLocaleDateString('it-IT', {month: 'long'}), euro(buoni.reduce((s, o) => s + o.totale, 0)), 'senza rifiutati e annullati'),
+    casella('Ordini del mese', String(buoni.length), mese.length > buoni.length ? `più ${mese.length - buoni.length} rifiutati o annullati` : ''), casella('Tempo medio', t.length ? (t.reduce((s, x) => s + x, 0) / t.length).toLocaleString('it-IT', {maximumFractionDigits: 1}) + ' s' : '–', 'fino al pulsante dell\'ordine'));
+  $('#o-lista').replaceChildren(...ordiniL.map(o => {
+    const li = el('li', 'ordine' + (o.annullato ? ' annullato' : '')), testo = el('div', 'testi'), nome = el('div', 'nome'), [tono, ic, dice] = o.annullato ? ['', 'male', 'Annullato da te'] : ESITI[o.esito] || ESITI.in_corso, es = el('span', 'esitoo'), b = el('button', '', o.annullato ? 'Ripristina' : 'Segna annullato');
+    if (o.foto) { const i = el('img', 'foto'); i.src = o.foto; i.alt = ''; i.referrerPolicy = 'no-referrer'; li.append(i); } else li.append(el('div', 'foto vuota', o.nome[0]));
+    if (o.asin) nome.append(bandiera(o.asin)); nome.append(o.nome);
+    testo.append(nome, el('small', '', [new Date(o.ora * 1000).toLocaleString('it-IT', {day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'}), o.pezzi > 1 && o.pezzi + ' pezzi', o.secondi && 'in ' + o.secondi.toLocaleString('it-IT') + ' secondi'].filter(Boolean).join(' · ')));
+    es.dataset.t = tono; es.append(segno(ic), dice); b.type = 'button'; b.title = 'Vale solo per questi totali: su Amazon non cambia niente'; b.onclick = () => prova(() => manda('ordine', {id: o.id, annullato: !o.annullato}));
+    li.append(testo, es, el('div', 'totale', o.totale ? euro(o.totale) : '–'), b); return li;
+  }));
+  if (!ordiniL.length) { const v = el('li', 'vuoto'); v.append(el('strong', '', 'Ancora nessun ordine'), el('p', '', 'Qui trovi ogni acquisto fatto in modalità Reale, con prezzo, tempo ed esito.')); $('#o-lista').append(v); }
+}
+
+/* ---------- scheda del prodotto: storico dei prezzi ---------- */
+let dsAsin = '', dsTratti = [], dsOre = 0;
+const giorno = t => new Date(t * 1000).toLocaleString('it-IT', {day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'});
+async function apriScheda(x) {
+  dsAsin = x; dsTratti = []; dsOre = 0; const p = S.prodotti.find(p => p.asin === x); if (!p) return;
+  const a = el('a', '', 'Apri su Amazon.' + dominio(paese(x))); a.href = `https://www.amazon.${dominio(paese(x))}/dp/${x.split('.')[0]}`; a.target = '_blank'; a.rel = 'noreferrer';
+  let f; if (p.foto) { f = el('img', 'foto'); f.src = p.foto; f.alt = ''; f.referrerPolicy = 'no-referrer'; } else f = el('div', 'foto vuota', p.nome[0]);
+  $('#ds-foto').replaceChildren(f); $('#ds-nome').textContent = p.nome; $('#ds-dove').replaceChildren(bandiera(x), a); $('#ds-elenco').open = false;
+  $('#d-scheda').showModal(); disegnaScheda();
+  try { const t = (await leggiDal('storia?x=' + x)).tratti; if (dsAsin === x) { dsTratti = t; disegnaScheda(); } } catch (e) { avvisa(e.message, true); }
+}
+function disegnaScheda() {
+  const p = S.prodotti.find(p => p.asin === dsAsin); if (!p) return $('#d-scheda').close();
+  const ora = Date.now() / 1000 + scarto, da = dsOre ? ora - dsOre * 3600 : 0, tratti = dsTratti.filter(t => t[1] >= da).map(([a, b, v]) => [Math.max(a, da), b, v]), prezzi = tratti.filter(t => t[2] != null), v = p.visto;
+  const minimo = prezzi.reduce((m, t) => !m || t[2] < m[2] ? t : m, null), ultimo = dsTratti.filter(t => t[2] != null).at(-1);
+  $('#ds-numeri').replaceChildren(casella('Adesso', v ? v.vendibile && v.prezzo ? euro(v.prezzo) : 'Non in vendita' : '–', v ? 'visto alle ' + new Date(v.ora * 1000).toLocaleTimeString('it-IT', {hour: '2-digit', minute: '2-digit'}) : 'non ancora controllato'),
+    casella('Compro a', p.prezzo_max ? euro(p.prezzo_max) : p.calo ? `−${p.calo}%` : '–', 'prezzo massimo'), casella('Minimo visto', minimo ? euro(minimo[2]) : '–', minimo ? giorno(minimo[0]) : ''), casella('In vendita', ultimo ? giorno(ultimo[1]) : '–', ultimo ? 'ultima volta che l\'ho visto' : 'mai visto disponibile'));
+  document.querySelectorAll('#ds-periodo button').forEach(b => b.setAttribute('aria-pressed', +b.dataset.ore === dsOre));
+  $('#ds-periodo').hidden = $('#ds-elenco').hidden = !dsTratti.length;
+  $('#ds-elenco tbody').replaceChildren(...tratti.slice(-100).reverse().map(([a, b, v]) => { const r = el('tr'); r.append(el('td', '', giorno(a) + (b - a > 60 ? ' – ' + giorno(b) : '')), el('td', '', v == null ? 'Non in vendita' : euro(v))); return r; }));
+  grafico(tratti, p.prezzo_max, da || (tratti[0] || [ora])[0], ora);
+}
+function grafico(tratti, massimo, t0, t1) {
+  const casa = $('#ds-grafico'), prezzi = tratti.filter(t => t[2] != null).map(t => t[2]);
+  if (!tratti.length) { const v = el('div', 'vuoto'); v.append(el('strong', '', dsTratti.length ? 'Niente in questo periodo' : 'Ancora nessuno storico'), el('p', '', dsTratti.length ? 'Scegli un periodo più lungo.' : 'Comincio a segnare i prezzi dal prossimo controllo.')); return casa.replaceChildren(v); }
+  t1 = Math.max(t1, t0 + 600);
+  const L = casa.clientWidth || 640, H = 214, sx = 66, dx = 12, su = 16, giu = 46, valori = massimo ? [...prezzi, massimo] : prezzi, s = svg('svg', {viewBox: `0 0 ${L} ${H}`, height: H, role: 'img', 'aria-label': prezzi.length ? `Prezzo da ${euro(Math.min(...prezzi))} a ${euro(Math.max(...prezzi))}` : 'Mai disponibile nel periodo'});
+  let lo = valori.length ? Math.min(...valori) : 0, hi = valori.length ? Math.max(...valori) : 1; const aria = (hi - lo || hi * .1 || 1) * .12; lo = Math.max(0, lo - aria); hi += aria;
+  const X = t => sx + (t - t0) / (t1 - t0) * (L - sx - dx), Y = v => su + (hi - v) / (hi - lo) * (H - su - giu), base = H - giu;
+  if (prezzi.length) for (let i = 0; i < 4; i++) { const v = lo + (hi - lo) * i / 3, y = Y(v); s.append(svg('line', {x1: sx, x2: L - dx, y1: y, y2: y, stroke: 'var(--linea)'}), svg('text', {x: sx - 8, y: y + 4, 'text-anchor': 'end'}, v.toLocaleString('it-IT', {maximumFractionDigits: hi - lo < 6 ? 2 : 0, minimumFractionDigits: hi - lo < 6 ? 2 : 0}) + ' €')); }
+  const giorni = (t1 - t0) / 86400, quando = t => new Date(t * 1000).toLocaleString('it-IT', giorni > 6 ? {day: 'numeric', month: 'short'} : giorni > 1 ? {day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'} : {hour: '2-digit', minute: '2-digit'}), n = L < 460 ? 1 : 3;
+  for (let i = 0; i <= n; i++) s.append(svg('text', {x: X(t0 + (t1 - t0) * i / n), y: H - 6, 'text-anchor': i === 0 ? 'start' : i === n ? 'end' : 'middle'}, quando(t0 + (t1 - t0) * i / n)));
+  for (const [a, b, v] of tratti) s.append(svg('rect', {x: X(a), y: base + 8, width: Math.max(2, X(b) - X(a)), height: 6, rx: 1, fill: v == null ? 'var(--bordo)' : 'var(--ok)'}));
+  let sopra = null;
+  if (massimo) { const y = Y(massimo); s.append(svg('line', {x1: sx, x2: L - dx, y1: y, y2: y, stroke: 'var(--attento)', 'stroke-width': 1.5, 'stroke-dasharray': '5 4'}), (sopra = svg('text', {x: L - dx, y: y - 6, 'text-anchor': 'end'}, 'Compro a ' + euro(massimo)))); }
+  let d = '', prima = null;
+  for (const [a, b, v] of tratti) { if (v != null) { d += (prima && prima[2] != null && a - prima[1] < 2 ? `V${Y(v)}` : `M${X(a)} ${Y(v)}`) + `H${Math.max(X(b), X(a) + 2)}`; } prima = [a, b, v]; }
+  if (d) s.append(svg('path', {d, fill: 'none', stroke: 'var(--azione)', 'stroke-width': 2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round'}));
+  if (sopra) s.append(sopra);
+  const filo = svg('line', {y1: su, y2: base + 14, stroke: 'var(--fioco)', visibility: 'hidden'}), punto = svg('circle', {r: 4.5, fill: 'var(--azione)', stroke: 'var(--fondo)', 'stroke-width': 2, visibility: 'hidden'}), dito = el('div'); dito.id = 'ds-dito'; dito.hidden = true; s.append(filo, punto);
+  s.onpointermove = s.onpointerdown = ev => { const r = s.getBoundingClientRect(), x = Math.min(L - dx, Math.max(sx, (ev.clientX - r.left) * L / r.width)), t = t0 + (x - sx) / (L - sx - dx) * (t1 - t0), largo = (t1 - t0) / (L - sx - dx) * 3, q = tratti.findLast(z => z[0] - largo <= t && z[1] + largo >= t);
+    filo.setAttribute('x1', x); filo.setAttribute('x2', x); filo.setAttribute('visibility', 'visible'); const c = q && q[2] != null; punto.setAttribute('visibility', c ? 'visible' : 'hidden'); if (c) { punto.setAttribute('cx', x); punto.setAttribute('cy', Y(q[2])); }
+    dito.replaceChildren(el('b', '', c ? euro(q[2]) : q ? 'Non in vendita' : 'Bot fermo'), giorno(t)); dito.hidden = false; const w = dito.offsetWidth, px = x * r.width / L; dito.style.left = (px + w + 14 > r.width ? px - w - 10 : px + 10) + 'px'; };
+  s.onpointerleave = () => { filo.setAttribute('visibility', 'hidden'); punto.setAttribute('visibility', 'hidden'); dito.hidden = true; };
+  const leg = el('div', 'legenda'); for (const [c, t] of [['--ok', 'In vendita'], ['--bordo', 'Non in vendita'], ['', 'Vuoto: bot fermo']]) { const x = el('span'), i = el('i'); if (c) { i.style.background = `var(${c})`; x.append(i); } x.append(t); leg.append(x); }
+  casa.replaceChildren(s, dito, leg);
+}
+document.querySelectorAll('#ds-periodo button').forEach(b => b.onclick = () => { dsOre = +b.dataset.ore; disegnaScheda(); });
+$('#ds-modifica').onclick = () => { const p = S.prodotti.find(p => p.asin === dsAsin); $('#d-scheda').close(); if (p) apriProdotto(p); };
+
+/* ---------- primi passi ---------- */
+let passiVisti = false;
+function apriPassi() { passiVisti = true; $('#d-passi .sbaglio').textContent = ''; passi(); $('#d-passi').showModal(); }
+function passi() {
+  const vuoto = !S.prodotti.length && !S.elenchi.length;
+  if (!passiVisti && S.guidato === false && vuoto && !remoto && !S.modo) return apriPassi();
+  passiVisti = true; if (!$('#d-passi').open && $('#passi').children.length) return;
+  const N = S.notifiche, P = [
+    ['Accedi ad Amazon', 'Si apre la finestra di Amazon. Controlla anche indirizzo e carta predefiniti.', (S.accessi || []).length > 0, 'Accedi', () => manda('accedi', {paese: ''})],
+    ['Accendi le notifiche', 'Su Telegram o Discord, per sapere subito com\'è andato un ordine.', ['telegram', 'discord'].some(n => N[n].acceso && (N[n].proprio || N[n].jarvis)), 'Collega', () => { $('#b-impostazioni').click(); $('#di-notifiche').scrollIntoView(); }],
+    ['Aggiungi un prodotto', 'Incolla il link e scrivi quanto vuoi pagare al massimo.', !vuoto, 'Aggiungi', () => apriProdotto()],
+    ['Fai una prova', 'Controlla i prodotti e ti avvisa, senza comprare niente.', !!S.provato, 'Avvia la prova', async () => { await manda('avvia', {modo: 'prova'}); }]];
+  const f = JSON.stringify([P.map(p => p[2]), S.modo, vuoto]); if ($('#passi').dataset.f === f) return; $('#passi').dataset.f = f;
+  $('#passi').replaceChildren(...P.map(([titolo, dice, fatto, tasto, fai], i) => { const li = el('li', fatto ? 'fatto' : ''), b = el('button', '', tasto); b.type = 'button'; b.disabled = !!S.modo && i !== 1 && i !== 2 || i === 3 && vuoto;
+    b.onclick = async () => { $('#d-passi .sbaglio').textContent = ''; try { await fai(); } catch (e) { $('#d-passi .sbaglio').textContent = e.message; } }; li.append(el('i', '', fatto ? '✓' : i + 1), el('b', '', titolo), b, el('small', '', dice)); return li; }));
+  $('#dg-fine').textContent = P.every(p => p[2]) ? 'Ho finito' : 'Faccio dopo';
+}
+$('#dg-fine').onclick = () => $('#d-passi').close();
+$('#d-passi').addEventListener('close', () => { if (S.guidato === false) prova(() => manda('impostazioni', {guidato: true})); });
+
 /* ---------- telefono: schede ---------- */
 const altezze = {};
 function vai(pagina) {
@@ -762,6 +932,7 @@ function vai(pagina) {
   if (pagina === 'diario') $('nav [data-vai=diario]').classList.remove('nuovo');
   scrollTo(0, altezze[pagina] || 0);
 }
+document.querySelectorAll('[data-vista]').forEach(b => { b.setAttribute('aria-pressed', b.dataset.vista === b.closest('section').id); b.onclick = () => vai(b.dataset.vista); });
 document.querySelectorAll('nav button').forEach(b => b.onclick = () => b.dataset.vai === document.body.dataset.pagina ? scrollTo({top: 0, behavior: 'smooth'}) : vai(b.dataset.vai));
 $('#b-ferma').onclick = () => prova(() => manda('ferma'));
 function adatta() { righe.clear(); if (S) disegna(); }
@@ -802,7 +973,7 @@ function radar(t) {
     if (acceso && S.asin === p.asin && !calmo.matches) { const k = (t / 900) % 1; g.strokeStyle = vivo; g.globalAlpha = 1 - k; g.lineWidth = 2; g.beginPath(); g.arc(x, y, punto + k * 16, 0, 7); g.stroke(); g.globalAlpha = 1; }
     g.globalAlpha = p.stato === 'sospeso' ? .45 : 1; g.fillStyle = c; g.beginPath(); g.arc(x, y, buono ? punto + 2 : punto, 0, 7); g.fill(); g.globalAlpha = 1;
     g.lineWidth = 1.5; g.strokeStyle = sfondo; g.stroke();
-    if (S.prioritari.includes(p.asin)) { g.strokeStyle = c; g.lineWidth = 2; g.beginPath(); g.arc(x, y, punto + 5, 0, 7); g.stroke(); }
+    if (S.prioritari.includes(p.asin) || caldo(p)) { g.strokeStyle = c; g.lineWidth = 2; g.beginPath(); g.arc(x, y, punto + 5, 0, 7); g.stroke(); }
   });
 
   /* centro */

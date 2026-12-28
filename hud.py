@@ -23,8 +23,10 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import acquisti as a
+import aggiorna
 import keepa
 import ricerche
+import storico as archivio
 
 PORTA = 5190
 PORTA_TELEFONO = 8443           # porta di Tailscale: la 443 può essere già usata da altro
@@ -33,6 +35,7 @@ PAGINA = Path(__file__).resolve().parent / "hud.html"
 ICONA = PAGINA.with_name("icona.png")
 CHIAVE = secrets.token_urlsafe(24)
 AVVIO = secrets.token_hex(4)
+VERSIONE = aggiorna.stato(PAGINA.parent)   # letta all'accensione: gli aggiornamenti si installano solo lì
 
 EVENTI: deque = deque(maxlen=300)
 _numero = 0
@@ -41,12 +44,22 @@ MODO = {"modo": "", "solo": ()}             # "" | prova | cassa | reale | acces
 ACCESSO_FATTO = threading.Event()
 
 
+def genere(msg: str) -> str:
+    """Di che cosa parla una riga del registro: ne decide icona e colore."""
+    for nome, segno in (("male", r"RIFIUTATO|Interrotto|^Errore|non inviata|non riuscit|Rallento|si è chiuso"), ("ordine", r"\bORDINAT[OI]\b|Premo il pulsante|confermato l'ordine"),
+                        ("corsia", r"corsia veloce|Ci riprovo appena"), ("attento", r"^AVVISO|La banca chiede|conferma non ancora|Amazon chiede|Non risulti|non spedi"),
+                        ("lista", r"^Lista «"), ("prezzo", r"disponibile a \d|non disponibile")):
+        if re.search(segno, msg):
+            return nome
+    return "info"
+
+
 def senti(msg: str) -> None:
     global _numero
     tipo = "avviso" if msg.startswith("AVVISO: ") else "errore" if "non inviata" in msg or msg.startswith("Errore") else "info"
     with a.SERRATURA:
         _numero += 1
-        EVENTI.append({"id": _numero, "ora": time.strftime("%H:%M:%S"), "tipo": tipo, "testo": msg.removeprefix("AVVISO: ")})
+        EVENTI.append({"id": _numero, "ora": time.strftime("%H:%M:%S"), "tipo": tipo, "genere": genere(msg), "testo": msg.removeprefix("AVVISO: ")})
 
 
 def storico() -> None:
@@ -83,12 +96,13 @@ def esegui(modo: str, funzione, solo: tuple = ()) -> None:
 def stato(da: int) -> dict:
     with a.SERRATURA:
         conf = a.leggi()
-        return {"avvio": AVVIO, "ora": time.time(), **MODO, **a.STATO, "fermando": bool(MODO["modo"]) and a.FERMA.is_set(),
+        return {"avvio": AVVIO, "versione": VERSIONE, "ora": time.time(), **MODO, **a.STATO, "fermando": bool(MODO["modo"]) and a.FERMA.is_set(),
                 "intervallo": max(a.INTERVALLO_MIN, conf["intervallo"]), "spesa_massima": conf["spesa_massima_totale"], "finestra": bool(conf.get("finestra")), "scollegati": sorted(a.SCOLLEGATI),
                 "speso": a.speso(conf), "automatico": a.password_salvata(),
                 "keepa": {**{x: v for x, v in a.conf_keepa().items() if x not in ("visti", "ordini")}, **keepa.STATO,
                           "chiave": a.segreto_salvato("keepa.bin"), "oggi": a.presi_oggi(conf), "ricerche": dict(ricerche.STATO)},
-                "notifiche": stato_canali(),
+                "notifiche": stato_canali(), "corsia": conf.get("corsia", 0), "caldi": a.caldi(conf) if MODO["modo"] else {}, "ordini": archivio.versione(a.DATI, conf["prodotti"]),
+                "guidato": bool(conf.get("guidato")), "accessi": conf.get("accessi", []), "provato": bool(conf.get("provato")),
                 "elenchi": [{**e, "finita": a.completata(e), **{x: v for x, v in a.LISTE.get(e["id"], {}).items() if x in ("ora", "errore", "quanti", "completa")}} for e in conf.get("elenchi", [])],
                 "prioritari": a.prioritari(conf), "ritmo_prioritario": a.INTERVALLO_PRIORITARIO, "prodotti": [{**p, "visto": a.VISTO.get(p["asin"])} for p in conf["prodotti"]],
                 "eventi": [e for e in EVENTI if e["id"] > da]}
@@ -126,6 +140,10 @@ def avvia(d: dict) -> None:
             raise ValueError("C'è già un'attività in corso: prima fermala.")
         with a.SERRATURA:
             conf["spesa_massima_totale"] = spesa
+            a.salva(conf)
+    if not conf.get("provato"):
+        with a.SERRATURA:
+            conf["provato"] = True
             a.salva(conf)
     esegui(modo, lambda: a.monitora_cassa(solo) if modo == "cassa" else a.monitora(modo, solo), solo)
 
@@ -236,8 +254,13 @@ def impostazioni(d: dict) -> None:
             raise ValueError(f"L'intervallo va da {a.INTERVALLO_MIN} secondi a 24 ore ({a.INTERVALLO_MAX} secondi).")
         spesa = a.importo(d["spesa"]) if "spesa" in d else conf["spesa_massima_totale"]
         conf["intervallo"], conf["spesa_massima_totale"] = int(sec), spesa
-        if isinstance(d.get("finestra"), bool):
-            conf["finestra"] = d["finestra"]
+        if "corsia" in d:
+            if str(d["corsia"]) not in ("0", "10", "20", "30"):
+                raise ValueError("La corsia veloce dura 10, 20 o 30 minuti.")
+            conf["corsia"] = int(d["corsia"])
+        for x in ("finestra", "guidato"):
+            if isinstance(d.get(x), bool):
+                conf[x] = d[x]
         a.salva(conf)
 
 
@@ -249,8 +272,19 @@ def accedi(d: dict) -> None:
     def lavoro():
         a.finestra_accesso(lambda: ACCESSO_FATTO.is_set() or a.FERMA.is_set(), x)
         a.SCOLLEGATI.discard(x)
+        if ACCESSO_FATTO.is_set():
+            with a.SERRATURA:
+                conf = a.leggi()
+                conf["accessi"] = sorted({*conf.get("accessi", []), x or "it"})
+                a.salva(conf)
         a.registra("Finestra di Amazon chiusa.")
     esegui("accesso", lavoro)
+
+
+def ordine(d: dict) -> None:
+    """Segna a mano un ordine annullato su Amazon: esce dai totali della pagina Ordini, non dalla spesa massima."""
+    if not isinstance(d.get("id"), int) or not isinstance(d.get("annullato"), bool) or not archivio.cambia_ordine(a.DATI, d["id"], annullato=d["annullato"]):
+        raise ValueError("Ordine non trovato.")
 
 
 def password(d: dict) -> None:
@@ -449,7 +483,7 @@ def stato_canali() -> dict:
     return {**c, "abbina": dict(ABBINA)}
 
 
-COMANDI = {"avvia": avvia, "ferma": lambda d: a.FERMA.set(), "prodotto": prodotto, "elenco": elenco, "impostazioni": impostazioni,
+COMANDI = {"avvia": avvia, "ordine": ordine, "ferma": lambda d: a.FERMA.set(), "prodotto": prodotto, "elenco": elenco, "impostazioni": impostazioni,
            "accedi": accedi, "accesso_fatto": lambda d: ACCESSO_FATTO.set(), "notifiche": notifiche, "password": password, "keepa": imposta_keepa, "keepa_chiave": chiave_keepa}
 
 
@@ -558,6 +592,13 @@ class Server(BaseHTTPRequestHandler):
             if self.ammesso():
                 m = re.search(r"da=(\d{1,9})", query)
                 self.json(200, stato(int(m.group(1)) if m else 0))
+        elif percorso == "/api/ordini":
+            if self.ammesso():
+                self.json(200, {"ordini": archivio.ordini(a.DATI, a.leggi()["prodotti"])})
+        elif percorso == "/api/storia":
+            if self.ammesso():
+                m = re.fullmatch(r"x=([A-Z0-9]{10}(?:\.[a-z]{2})?)", query)
+                self.json(200, {"tratti": archivio.storia(a.DATI, m.group(1)) if m else []})
         else:
             self.json(404, {"errore": "Non esiste."})
 

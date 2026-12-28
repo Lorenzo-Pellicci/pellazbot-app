@@ -10,6 +10,7 @@ import json
 import os
 import re
 import shutil
+import time
 import urllib.request
 import zipfile
 from pathlib import Path
@@ -19,7 +20,7 @@ ULTIMA = f"https://api.github.com/repos/{DEPOSITO}/commits/main"
 ZIP = f"https://codeload.github.com/{DEPOSITO}/zip/"
 PESO_MASSIMO = 5_000_000
 AMMESSI = re.compile(r"(programma/)?[A-Za-z0-9_-]+\.(py|pyw|html|cmd|md|png|ico)")
-SERVONO = {"acquisti.py", "hud.py", "hud.html", "keepa.py", "ricerche.py", "aggiorna.py", "programma/PELLAZBOT.pyw", "programma/pellazbot.ico"}
+SERVONO = {"acquisti.py", "hud.py", "hud.html", "keepa.py", "ricerche.py", "storico.py", "aggiorna.py", "programma/PELLAZBOT.pyw", "programma/pellazbot.ico"}
 
 
 def _scarica(url: str, attesa: int, **intestazioni) -> bytes:
@@ -118,6 +119,22 @@ def prova(cartella: Path) -> bool:
         sha = nuova(cartella)
         if sha:
             installa(cartella, apri(_scarica(ZIP + sha, 30)), sha)
+        _esito(cartella, "")
         return bool(sha)
-    except (OSError, ValueError, zipfile.BadZipFile):
+    except (OSError, ValueError, zipfile.BadZipFile) as e:
+        _esito(cartella, str(e)[:200] or type(e).__name__)
         return False
+
+
+def _esito(cartella: Path, errore: str) -> None:
+    """Com'è andata l'ultima ricerca: l'HUD la mostra in Impostazioni."""
+    try:
+        if not (cartella / ".git").exists():
+            _segna(cartella, errore=errore, cercato=int(time.time()))
+    except OSError:
+        pass
+
+
+def stato(cartella: Path) -> dict:
+    v = _versione(cartella)
+    return {"codice": str(v.get("attuale", ""))[:7], "errore": str(v.get("errore", "")), "cercato": v.get("cercato", 0), "sviluppo": (cartella / ".git").exists()}

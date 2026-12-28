@@ -30,6 +30,7 @@ from playwright.sync_api import Error as PWError
 from playwright.sync_api import sync_playwright
 
 import keepa
+import storico
 import ricerche
 
 BASE = "https://www.amazon.it"
@@ -41,6 +42,8 @@ INTERVALLO_MIN = 30        # secondi: sotto questo valore non si scende (sotto i
 INTERVALLO_MAX = 86400
 INTERVALLO_PRIORITARIO = 15
 MAX_PRIORITARI = 2
+MAX_CALDI = 3              # prodotti insieme nella corsia veloce, oltre ai prioritari
+MAX_TENTATIVI = 5          # acquisti sfumati prima di mettere in pausa il prodotto
 PAUSA_TRA_PRODOTTI = 2     # secondi tra un controllo e il successivo, qualunque sia il prodotto
 ATTESA_CASSA = 45          # secondi per riconoscere la pagina della cassa
 ATTESA_UTENTE = 600        # secondi per scrivere password o codice nella finestra
@@ -53,7 +56,7 @@ DISCORD = "https://discord.com"
 AGENTE_DISCORD = "DiscordBot (local, 1.0)"   # Discord rifiuta i programmi che non si presentano così
 TG_CHAT = Path.home() / ".jarvis-hud" / "telegram.json"  # bot e chat di Jarvis, se ci sono: solo letti
 
-PREDEFINITE = {"intervallo": 90, "spesa_massima_totale": 0.0, "prodotti": []}
+PREDEFINITE = {"intervallo": 90, "spesa_massima_totale": 0.0, "corsia": 20, "prodotti": []}
 
 MAX_ELENCHI = 3            # Liste dei desideri collegate
 MAX_ARTICOLI = 200         # articoli letti da ogni lista
@@ -67,6 +70,8 @@ SERRATURA = threading.RLock()    # modifiche alla lista da HUD e motore insieme
 STATO = {"fase": "fermo", "asin": "", "prossimo": 0.0, "durata": 1.0}   # fermo | controllo | acquisto | password | attesa
 VISTO: dict[str, dict] = {}      # ultimo controllo di ogni prodotto
 LISTE: dict[str, dict] = {}      # ultima lettura di ogni Lista dei desideri
+CALDI: dict[str, float] = {}     # corsia veloce: prodotto appena tornato e non preso -> fino a quando lo controllo più spesso
+TENTATI: dict[str, int] = {}     # acquisti sfumati di fila, prima di premere il pulsante dell'ordine
 SCOLLEGATI: set[str] = set()     # paesi in cui, in questa sessione, Amazon non ti riconosce
 ASCOLTA: list = []               # funzioni che ricevono ogni riga del registro
 POPUP = True                     # finestrelle di Windows (l'HUD mostra gli avvisi da sé)
@@ -952,6 +957,23 @@ def nel_carrello(page) -> int | None:
     return int(t) if (t or "").strip().isdigit() else None
 
 
+FINITO = "Esaurito prima di arrivare alla cassa."
+SFUMATO = re.compile(r"non (?:è|sono) più disponibil|esaurit[oiae]\b|no longer available|out of stock|nicht mehr (?:verfügbar|vorrätig)|n['’](?:est|sont) plus disponible"
+                     r"|ne sont plus disponibles|en rupture de stock|ya no (?:está|están) disponible|agotad[oa]s?\b|niet (?:meer|langer) (?:beschikbaar|leverbaar)|uitverkocht", re.I)
+NON_IN_VENDITA = re.compile(r"non disponibile|currently unavailable|derzeit nicht verfügbar|actuellement indisponible|no disponible|niet beschikbaar", re.I)
+
+
+def sfumato(page) -> bool:
+    """Amazon dice che il prodotto è finito mentre lo stavo comprando. Vale solo su pagine dove un ordine non può essere partito."""
+    try:
+        if PAGINA_PRODOTTO.search(page.url):
+            return bool(NON_IN_VENDITA.search(page.locator("#availability, #outOfStock").first.inner_text(timeout=500)))
+        percorso = urllib.parse.urlsplit(page.url).path
+        return bool(re.search(r"/checkout/|/gp/buy/|/cart", percorso)) and "thankyou" not in percorso and bool(SFUMATO.search(page.locator("body").inner_text(timeout=1000)))
+    except PWError:
+        return False
+
+
 def passa_dal_carrello(page, quantita: int, casa: str) -> str:
     """Per le pagine senza «Acquista ora». Restituisce il motivo se si ferma, altrimenti ''."""
     if nel_carrello(page) != 0:
@@ -961,7 +983,10 @@ def passa_dal_carrello(page, quantita: int, casa: str) -> str:
     page.wait_for_timeout(2500)
     page.goto(f"{casa}/gp/cart/view.html", wait_until="domcontentloaded", timeout=45000)
     page.wait_for_timeout(1000)
-    if nel_carrello(page) != quantita:
+    dentro = nel_carrello(page)
+    if dentro == 0:
+        return FINITO
+    if dentro != quantita:
         return "Il carrello non contiene esattamente il prodotto richiesto: niente ordine. Controlla il carrello."
     procedi = page.locator("#sc-buy-box-ptc-button input, input[name='proceedToRetailCheckout']").locator("visible=true").first
     if not procedi.count():
@@ -982,6 +1007,12 @@ def compra(page, conf: dict, p: dict, reale: bool, visibile: bool = False) -> st
             stato = "attivo"  # era una prova: resta pronto per riprovare
         p["stato"], p["nota"] = stato, msg
         salva(conf)
+        if esito == "doppione" and ordine:
+            storico.togli_ordine(DATI, ordine)  # il secondo ordine non è partito
+        elif ordine:
+            storico.cambia_ordine(DATI, ordine, esito=esito)
+        elif esito == "acquistato":
+            storico.nuovo_ordine(DATI, asin=p["asin"], nome=p["nome"], foto=p.get("foto", ""), pezzi=pezzi, totale=None, secondi=None, esito=esito)
         if esito in ("acquistato", "non_pagato") or reale and (esito == "doppione" or esito == "sospeso" and not p.get("di_passaggio")):
             notifica(f"{dict(acquistato='✅', non_pagato='❌').get(esito, '⏸️')} PELLAZBOT\n{p['nome']}\n{msg}"
                      + ("\nL'ho messo in pausa." if esito == "sospeso" else "") + f"\n{indirizzo(p['asin'])}")
@@ -989,6 +1020,18 @@ def compra(page, conf: dict, p: dict, reale: bool, visibile: bool = False) -> st
             diagnosi(page)
         avvisa(f"{p['nome']}\n\n{msg}")
         return esito
+
+    def finito() -> str:
+        """Sfumato prima dell'ordine: in corsia veloce ci riprovo, ma non all'infinito."""
+        n = TENTATI[p["asin"]] = TENTATI.get(p["asin"], 0) + 1
+        if not reale or not conf.get("corsia") or p.get("di_passaggio") or n >= MAX_TENTATIVI:
+            return chiudi("sospeso", "sospeso", FINITO + " Niente ordine.")
+        with SERRATURA:
+            if p["stato"] == "in_corso":
+                p["stato"], p["nota"] = "attivo", ""
+            salva(conf)
+        registra(f"{p['nome'][:60]}: {FINITO} Ci riprovo appena torna.")
+        return "riprova"
 
     def comincia() -> bool:
         """Segna l'acquisto in corso, se nel frattempo non l'hai fermato, messo in pausa o rimosso."""
@@ -1003,7 +1046,7 @@ def compra(page, conf: dict, p: dict, reale: bool, visibile: bool = False) -> st
             salva(conf)
             return True
 
-    partenza = time.time()
+    partenza, ordine = time.time(), 0
     chiesti = mancanti(p)
     pezzi = imposta_quantita(page, chiesti) if chiesti else 0
     if not pezzi:
@@ -1022,11 +1065,13 @@ def compra(page, conf: dict, p: dict, reale: bool, visibile: bool = False) -> st
         page.locator("#buy-now-button").locator("visible=true").first.click(no_wait_after=True)
     else:
         fermo = passa_dal_carrello(page, pezzi, base(p["asin"]))
+        if fermo == FINITO:
+            return finito()
         if fermo:
             return chiudi("sospeso", "sospeso", fermo)
 
     fine = time.time() + ATTESA_CASSA
-    fr, b, rifiuti = None, None, 0
+    fr, b, rifiuti, guarda = None, None, 0, time.time() + 4
     while time.time() < fine:
         page.wait_for_timeout(100)
         if confermato(page):
@@ -1036,6 +1081,10 @@ def compra(page, conf: dict, p: dict, reale: bool, visibile: bool = False) -> st
         fr, b = pulsante_ordine(page)
         if b:
             break
+        if time.time() > guarda:
+            guarda = time.time() + 1
+            if sfumato(page):
+                return finito()
         prima = page.url
         if rifiuti < 3 and rifiuta_prime(page):
             rifiuti += 1
@@ -1060,6 +1109,8 @@ def compra(page, conf: dict, p: dict, reale: bool, visibile: bool = False) -> st
             if not comincia():
                 return "annullato"
             fine = time.time() + ATTESA_CASSA
+    if not b and sfumato(page):
+        return finito()
     if not b:
         return chiudi("sospeso", "sospeso", "Non riconosco la pagina della cassa: niente ordine. "
                                             "Ho salvato foto e struttura in dati/ultima_cassa.")
@@ -1085,6 +1136,7 @@ def compra(page, conf: dict, p: dict, reale: bool, visibile: bool = False) -> st
     registra(f"Premo il pulsante dell'ordine dopo {secondi()}, totale {euro(tot)}.")
     inizio, avvisato, chiesto, bloccata = time.time(), False, False, 0.0
     b.click(no_wait_after=True)
+    ordine = storico.nuovo_ordine(DATI, asin=p["asin"], nome=p["nome"], foto=p.get("foto", ""), pezzi=pezzi, totale=tot, secondi=round(inizio - partenza, 1), esito="in_corso")
     while time.time() < inizio + ATTESA_CONFERMA:
         page.wait_for_timeout(300)
         if doppione(page):
@@ -1168,6 +1220,8 @@ def controlla(ctx, page, conf: dict, p: dict, modo: str, visibile: bool = False)
     scrivi = modo == "cassa" or ok or vecchio.get("motivo") != motivo or ora - vecchio.get("scritto", 0) > 600
     VISTO[p["asin"]] = {"ora": ora, "motivo": motivo, "prezzo": prezzo(pag["prezzo"]), "vendibile": pag["compra"], "ok": ok,
                         "scritto": ora if scrivi else vecchio["scritto"]}
+    if not p.get("di_passaggio") and (VISTO[p["asin"]]["prezzo"] or not pag["compra"]):
+        storico.segna(DATI, p["asin"], VISTO[p["asin"]]["prezzo"] if pag["compra"] else None)
     if scrivi:  # nel registro solo i cambiamenti, più una riga ogni dieci minuti
         registra(f"{p['nome'][:60]}: {motivo}")
     if not ok:
@@ -1188,6 +1242,8 @@ def controlla(ctx, page, conf: dict, p: dict, modo: str, visibile: bool = False)
     if conf.get("finestra") and not visibile:
         raise ServeFinestra
     esito = compra(page, conf, p, modo == "reale", visibile)
+    if modo == "reale" and p["stato"] == "attivo" and esito != "annullato":  # c'era e non l'ho preso, o mancano dei pezzi
+        scalda(conf, p)
     if esito == "da_verificare":  # non chiude quella pagina: il pagamento potrebbe essere ancora in corso
         page = ctx.new_page()
     return page, esito
@@ -1249,6 +1305,25 @@ def prioritari(conf: dict) -> list[str]:
     return [p["asin"] for p in conf["prodotti"] if p.get("priorita") and p["stato"] == "attivo"][:MAX_PRIORITARI]
 
 
+def scalda(conf: dict, p: dict) -> None:
+    """Corsia veloce: un prodotto appena tornato spesso ricompare. Per qualche minuto lo controllo più spesso."""
+    if conf.get("corsia") and not p.get("di_passaggio"):
+        if CALDI.get(p["asin"], 0) < time.time():
+            registra(f"{p['nome'][:60]}: corsia veloce per {conf['corsia']} minuti.")
+        CALDI[p["asin"]] = time.time() + conf["corsia"] * 60
+
+
+def caldi(conf: dict) -> dict[str, float]:
+    """I prodotti nella corsia veloce e fino a quando: i più recenti, al massimo MAX_CALDI."""
+    ora = time.time()
+    for x in [x for x, fine in list(CALDI.items()) if fine <= ora]:
+        CALDI.pop(x, None), TENTATI.pop(x, None)
+    if not CALDI or not conf.get("corsia"):
+        return {}
+    vivi = {p["asin"] for p in conf["prodotti"] if p["stato"] in ("attivo", "in_corso")}
+    return dict(sorted(((x, f) for x, f in list(CALDI.items()) if x in vivi), key=lambda c: -c[1])[:MAX_CALDI])
+
+
 def seguito(conf: dict, p: dict) -> bool:
     """Vero se una lista letta da poco tiene già d'occhio il prezzo di questo prodotto."""
     if p.get("presi"):
@@ -1259,7 +1334,7 @@ def seguito(conf: dict, p: dict) -> bool:
 
 def pausa(conf: dict, p: dict, errori: int) -> int:
     """Secondi tra due controlli dello stesso prodotto. Se Amazon è in difficoltà o limita, rallenta fino a 30 minuti."""
-    base = INTERVALLO_PRIORITARIO if p["asin"] in prioritari(conf) else RIPASSO if seguito(conf, p) else max(INTERVALLO_MIN, conf["intervallo"])
+    base = INTERVALLO_PRIORITARIO if p["asin"] in prioritari(conf) or p["asin"] in caldi(conf) else RIPASSO if seguito(conf, p) else max(INTERVALLO_MIN, conf["intervallo"])
     return max(base, min(1800, base * 2 ** min(errori, 7))) if errori else base
 
 
@@ -1393,6 +1468,9 @@ def applica_elenco(conf: dict, e: dict, letta: dict, ultimi: dict[str, float]) -
         miei = [p for p in conf["prodotti"] if p.get("elenco") == e["id"] and p["stato"] == "attivo" and p["asin"] in articoli]
         for i, p in enumerate(miei):
             x, v, m = p["asin"], articoli[p["asin"]]["prezzo"], p["prezzo_max"]
+            storico.segna(DATI, x, v)
+            if m and v is not None and v <= m and x in prima and (prima[x] is None or prima[x] > m):
+                scalda(conf, p)  # appena rientrato nei limiti
             diverso, motivo = x not in prima or prima[x] != v, ""
             if v is None:
                 if diverso or x not in VISTO:
@@ -1483,7 +1561,7 @@ def _monitora(modo: str, solo: tuple = ()) -> str:
     """Restituisce perché si è fermato da solo; vuoto se l'hai fermato tu o se ha finito."""
     conf = leggi()
     registra(f"Avvio in modalità {modo}, {'solo un prodotto, ' if len(solo) == 1 else f'solo {len(solo)} prodotti, ' if solo else ''}browser invisibile.")
-    SCOLLEGATI.clear()
+    SCOLLEGATI.clear(), CALDI.clear(), TENTATI.clear()
     with sync_playwright() as pw:
         ctx = apri_browser(pw)
         page = ctx.pages[0] if ctx.pages else ctx.new_page()
@@ -1580,6 +1658,8 @@ def _monitora(modo: str, solo: tuple = ()) -> str:
         finally:
             caccia.chiudi()
             liste.chiudi()
+            CALDI.clear()
+            storico.scrivi(DATI)
             STATO.update(fase="fermo", asin="", prossimo=0.0)
             try:
                 ctx.close()
