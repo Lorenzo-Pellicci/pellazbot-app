@@ -14,6 +14,7 @@ L'interfaccia è hud.py; questo file da solo offre il menu testuale di riserva.
 from __future__ import annotations
 
 import json
+import math
 import os
 import re
 import socket
@@ -33,7 +34,8 @@ import ricerche
 
 BASE = "https://www.amazon.it"
 # Gli altri paesi: il codice di prodotti e liste finisce con «.de», «.fr»… Senza finale è Amazon.it
-SITI = {x: f"https://www.amazon.{x}" for x in ("de", "fr", "es", "nl")}
+SITI = {**{x: f"https://www.amazon.{x}" for x in ("de", "fr", "es", "nl")}, "uk": "https://www.amazon.co.uk"}
+CAMBIO = "https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml"   # sterline per un euro, ogni giorno lavorativo
 DATI = Path(__file__).resolve().parent / "dati"
 INTERVALLO_MIN = 30        # secondi: sotto questo valore non si scende (sotto i 60 Amazon può chiedere più CAPTCHA)
 INTERVALLO_MAX = 86400
@@ -43,6 +45,7 @@ PAUSA_TRA_PRODOTTI = 2     # secondi tra un controllo e il successivo, qualunque
 ATTESA_CASSA = 45          # secondi per riconoscere la pagina della cassa
 ATTESA_UTENTE = 600        # secondi per scrivere password o codice nella finestra
 AVVISO_DOPO = 10           # secondi senza conferma dopo i quali ti scrive comunque
+ATTESA_BLOCCATA = 20       # secondi con la pagina della banca in errore dopo i quali smetto di aspettare
 ATTESA_CONFERMA = 300      # secondi per la conferma dell'ordine (anche approvazione della banca)
 PORTA_BLOCCO = 51874       # impedisce di avviare due copie insieme
 TG_API = "https://api.telegram.org"
@@ -343,16 +346,54 @@ TOTALE = (r"Totale\s+(?:dell['’]\s*)?ordine|\bGesamt(?:summe|betrag)|\bBestell
           r"|\bImporte\s+total|\bTotal\s+del\s+pedido|\bTotaalbedrag|\bBesteltotaal|\bTotaal\s+(?:van\s+)?(?:je\s+|de\s+)?bestelling|\bOrder\s+total|\bGrand\s+total")
 
 
-def totale_ordine(testo: str) -> float | None:
+_CAMBIO: dict = {}
+
+
+def cambio() -> float | None:
+    """Sterline per un euro, dalla Banca Centrale Europea. Niente se manca da più di una settimana: allora non si compra."""
+    f, ora = DATI / "cambio.json", time.time()
+    if not _CAMBIO:
+        try:
+            letto = json.loads(f.read_text(encoding="utf-8"))
+            _CAMBIO.update(valore=float(letto["valore"]), ora=float(letto["ora"]))
+        except (OSError, ValueError, KeyError, TypeError):
+            pass
+    if ora - _CAMBIO.get("ora", 0) > 43200 and ora - _CAMBIO.get("provato", 0) > 600:
+        _CAMBIO["provato"] = ora
+        try:
+            with urllib.request.urlopen(CAMBIO, timeout=8) as r:
+                v = float(re.search(r"currency='GBP' rate='([\d.]+)'", r.read(200000).decode()).group(1))
+            if .5 < v < 1.5:
+                _CAMBIO.update(valore=v, ora=ora)
+                DATI.mkdir(exist_ok=True)
+                f.write_text(json.dumps({"valore": v, "ora": ora}), encoding="utf-8")
+        except (OSError, ValueError, AttributeError) as e:
+            registra(f"Cambio della sterlina non letto: {type(e).__name__}.")
+    return _CAMBIO["valore"] if ora - _CAMBIO.get("ora", 0) < 7 * 86400 else None
+
+
+def in_euro(v: float | None, intorno: str, inglese: bool = False) -> float | None:
+    """Converte se accanto al numero ci sono le sterline o, sul sito inglese, se non c'è scritto che sono euro. Arrotonda in su."""
+    if v is None or not (re.search("£|GBP", intorno) or inglese and not re.search("€|EUR", intorno)):
+        return v
+    c = cambio()
+    return math.ceil(v / c * 100 - 1e-6) / 100 if c else None
+
+
+def totale_ordine(testo: str, inglese: bool = False) -> float | None:
     """Totale scritto alla cassa. Se ne trova di diversi tiene il più alto."""
-    trovati = re.findall(rf"(?:{TOTALE})[^\d]{{0,40}}(\d[\d.,\u00a0\u202f]*[.,]\d{{2}})(?!\d)", testo, re.I)
-    valori = [v for v in map(prezzo, trovati) if v is not None]
-    return max(valori) if valori else None
+    trovati = re.findall(rf"(?:{TOTALE})([^\d]{{0,40}})(\d[\d.,\u00a0\u202f]*[.,]\d{{2}})(?!\d)( ?.{{0,3}})", testo, re.I)
+    valori = [in_euro(prezzo(n), prima + dopo, inglese) for prima, n, dopo in trovati if prezzo(n) is not None]
+    return max(valori) if valori and None not in valori else None
 
 
 def paese(x: str) -> str:
     """«de» per B0XXXXXXXX.de, vuoto per Amazon.it."""
     return x.partition(".")[2]
+
+
+def dominio(x: str) -> str:
+    return {"": "it", "uk": "co.uk"}.get(paese(x), paese(x))
 
 
 def base(x: str) -> str:
@@ -361,17 +402,18 @@ def base(x: str) -> str:
 
 
 def sito(x: str) -> str:
-    return f"Amazon.{paese(x) or 'it'}"
+    return f"Amazon.{dominio(x)}"
 
 
 def indirizzo(x: str) -> str:
-    return f"https://www.amazon.{paese(x) or 'it'}/dp/{x.partition('.')[0]}"
+    return f"https://www.amazon.{dominio(x)}/dp/{x.partition('.')[0]}"
 
 
 def con_paese(x: str, link: str) -> str | None:
     """Aggiunge al codice il paese del link. Niente se è un Amazon che non conosco: non va scambiato per quello italiano."""
     m = re.match(r"(?:https?://)?(?:[a-z0-9-]+\.)*amazon\.([a-z.]+)(?=[/:?#]|$)", link, re.I)
     dove = m.group(1).lower() if m else "it"
+    dove = {"co.uk": "uk", "uk": ""}.get(dove, dove)
     return x if dove == "it" else f"{x}.{dove}" if dove in SITI else None
 
 
@@ -439,10 +481,18 @@ PREORDINE = (r"\bPreordina|\bPrenota ora|\bpreordine|\bvorbestell|\bpr[ée]-?com
              r"|\bvooruitbestel|\bpre-?order")
 
 
+NON_SPEDITO = re.compile(r"non può essere (?:spedito|consegnato)|kann nicht an .{0,60}(?:versendet|geliefert) werden|ne peut pas être (?:expédié|livré)"
+                         r"|no se puede (?:enviar|entregar)|kan niet (?:worden )?(?:verzonden|bezorgd|geleverd)|cannot be (?:shipped|delivered|dispatched)", re.I)
+
+
 def valuta(p: dict, pag: dict) -> tuple[bool, str]:
     """(si può comprare, motivo)"""
     if not pag["compra"]:
-        return False, "solo altre offerte, da vedere a mano" if pag["altreOfferte"] else "non disponibile"
+        if NON_SPEDITO.search(pag["disponibilita"] + " " + pag["testoBox"]):
+            return False, "non viene spedito al tuo indirizzo"
+        if pag["altreOfferte"]:
+            return False, "solo altre offerte, da vedere a mano"
+        return False, "non disponibile" + (": Amazon.nl consegna solo in Olanda e Belgio" if paese(p["asin"]) == "nl" else "")
     if pag["asin"] and pag["asin"].upper() != p["asin"].partition(".")[0]:
         return False, f"Amazon mostra un altro articolo ({pag['asin']})"
     if pag["usato"]:
@@ -455,7 +505,7 @@ def valuta(p: dict, pag: dict) -> tuple[bool, str]:
         return False, "sull'account è attivo 1-Click: disattivalo, altrimenti non posso controllare il totale"
     v = prezzo(pag["prezzo"])
     if v is None:
-        return False, "prezzo non leggibile"
+        return False, "non conosco il cambio della sterlina" if pag.get("senza_cambio") else "prezzo non leggibile"
     if p.get("calo") and not p["prezzo_max"]:
         return False, "aspetto un prezzo di riferimento dal venditore scelto"
     if v > p["prezzo_max"]:
@@ -539,6 +589,13 @@ class ServeUtente(Exception):
         super().__init__("Amazon chiede " + ("un CAPTCHA o una verifica" if cosa == "captcha" else "la password (o un codice)"))
 
 
+class ServeFinestra(ServeUtente):
+    """Hai scelto di vedere gli acquisti: il prodotto va riaperto in una finestra normale."""
+
+    def __init__(self):
+        Exception.__init__(self, "Acquisto in una finestra visibile")
+
+
 def resta_connesso(page) -> None:
     try:
         c = page.locator("input[name='rememberMe']").first
@@ -552,7 +609,7 @@ PASSWORD_ERRATA = threading.Event()  # un tentativo sbagliato basta: non insiste
 
 
 def accedi_da_solo(page) -> bool:
-    """Scrive la password salvata, solo nella pagina di accesso di uno dei cinque Amazon. CAPTCHA e codici restano a te."""
+    """Scrive la password salvata, solo nella pagina di accesso di uno dei sei Amazon. CAPTCHA e codici restano a te."""
     veri, qui = [urllib.parse.urlsplit(x)[:2] for x in (BASE, *SITI.values())], urllib.parse.urlsplit(page.url)
     if not password_salvata() or PASSWORD_ERRATA.is_set() or qui[:2] not in veri or not qui.path.startswith("/ap/signin"):
         return False
@@ -598,6 +655,16 @@ def attendi_utente(page, visibile: bool) -> None:
     raise ServeUtente(cosa)
 
 
+def leggi_pagina(page, asin: str) -> dict:
+    """La pagina del prodotto, col prezzo sempre in euro."""
+    pag = page.evaluate(LEGGI_PAGINA)
+    letto = prezzo(pag["prezzo"])
+    v = in_euro(letto, pag["prezzo"], paese(asin) == "uk")
+    if v != letto:
+        pag["prezzo"], pag["senza_cambio"] = euro(v) if v else "", v is None
+    return pag
+
+
 def apri_prodotto(page, asin: str, visibile: bool = False) -> dict:
     r = page.goto(f"{base(asin)}/dp/{asin.partition('.')[0]}", wait_until="domcontentloaded", timeout=45000)
     if blocco(page):
@@ -616,14 +683,14 @@ def apri_prodotto(page, asin: str, visibile: bool = False) -> dict:
     except PWError:
         pass
     page.wait_for_timeout(100)
-    return page.evaluate(LEGGI_PAGINA)
+    return leggi_pagina(page, asin)
 
 
 LEGGI_LISTA = """async massimo => {
   const blocco = d => ({fine: !!d.querySelector('#endOfListMarker'), altro: [...d.querySelectorAll('input[name=showMoreUrl]')].map(x => x.value).pop() || '',
     articoli: [...d.querySelectorAll('li[data-itemid]')].map(li => {
-      const m = (li.dataset.repositionActionParams || '').match(/ASIN:([A-Z0-9]{10})/), t = li.querySelector('[id^=itemName_]'), f = li.querySelector('img');
-      return {asin: m ? m[1] : '', prezzo: li.dataset.price || '', nome: t ? t.textContent.trim() : '', foto: f ? f.src : ''};
+      const m = (li.dataset.repositionActionParams || '').match(/ASIN:([A-Z0-9]{10})/), t = li.querySelector('[id^=itemName_]'), f = li.querySelector('img'), s = li.querySelector('[id^=itemPrice_]');
+      return {asin: m ? m[1] : '', prezzo: li.dataset.price || '', scritto: s ? s.textContent.slice(0, 40) : '', nome: t ? t.textContent.trim() : '', foto: f ? f.src : ''};
     }).filter(x => x.asin)});
   const nome = document.querySelector('#profile-list-name'), articoli = [];
   let b = blocco(document);
@@ -658,7 +725,9 @@ def leggi_elenco(page, codice_lista: str) -> dict:
     for x in d["articoli"][:MAX_ARTICOLI]:
         x["asin"] += f".{dove}" if dove else ""
         ok = re.fullmatch(r"\d+(\.\d+)?", x["prezzo"])  # senza offerta non c'è un numero
-        articoli.setdefault(x["asin"], {**x, "prezzo": float(x["prezzo"]) if ok and float(x["prezzo"]) > 0 else None})
+        # senza il cambio lascio il numero com'è: al più apro una pagina in più, ed è la pagina a decidere
+        v = float(x["prezzo"]) if ok and float(x["prezzo"]) > 0 else None
+        articoli.setdefault(x["asin"], {**x, "prezzo": in_euro(v, x["scritto"]) or v})
     return {"nome": d["nome"][:80], "articoli": articoli, "completa": d["fine"] and len(d["articoli"]) <= MAX_ARTICOLI}
 
 
@@ -667,7 +736,7 @@ PULSANTI_ORDINE = ("#turbo-checkout-pyo-button, #submitOrderButtonId input, inpu
 # Riserva: il testo esatto del pulsante, ma solo dentro le pagine della cassa
 TESTO_ORDINE = re.compile(r"^\s*(acquista ora|ordina ora|invia (?:l['’])?ordine|effettua (?:l['’])?ordine|conferma (?:l['’])?ordine"
                          r"|jetzt kaufen|(?:jetzt )?(?:zahlungspflichtig|kostenpflichtig) bestellen|acheter(?: maintenant)?|passer (?:la|votre) commande"
-                         r"|comprar (?:ya|ahora)|(?:realizar|confirmar) (?:el |tu )?pedido|nu kopen|(?:je )?bestelling plaatsen|nu bestellen|buy now|place (?:your )?order)\s*$", re.I)
+                         r"|comprar (?:ya|ahora)|(?:realizar|confirmar) (?:el |tu )?pedido|nu kopen|(?:je )?bestelling plaatsen|nu bestellen|buy now|place (?:your )?order(?: and pay)?)\s*$", re.I)
 INDIRIZZO_CASSA = re.compile(r"^https?://[^/]+/(?:[^?]*/)?(?:checkout|gp/buy)/", re.I)
 CONFERMATO = re.compile(r"ordine (?:è stato )?(?:effettuato|ricevuto|confermato)|grazie[, ]+(?:il tuo|per il tuo) ordine", re.I)
 # Nelle altre lingue solo all'inizio di una riga: le note legali della cassa dicono «quando la tua bestellung sarà confermata…»
@@ -740,11 +809,11 @@ def diagnosi(page) -> None:
 PAGINA_PRODOTTO = re.compile(r"/(?:dp|gp/product)/", re.I)  # lì il testo non conta: una recensione può dire «ordine ricevuto»
 
 
-def totale_stabile(fr) -> float | None:
+def totale_stabile(fr, inglese: bool = False) -> float | None:
     """Totale alla cassa, letto uguale per cinque volte di fila (0,6 secondi): può cambiare quando si aggiunge la spedizione."""
     fine, prima, uguali = time.time() + 4, None, 0
     while time.time() < fine:
-        tot = totale_ordine(fr.locator("body").inner_text())
+        tot = totale_ordine(fr.locator("body").inner_text(), inglese)
         uguali = uguali + 1 if tot is not None and tot == prima else 1
         if tot is not None and uguali >= 5:
             return tot
@@ -791,6 +860,32 @@ def confermato(page) -> bool:
         except PWError:
             continue
     return False
+
+
+BANCA = re.compile(r"cardinal(?:trusted|commerce)|3-?d-?s(?:ecure)?\b|\bacs\b|challenge", re.I)
+NEGATO = re.compile(r"\b403\b.{0,20}(?:error|forbidden)|request could not be satisfied|access denied", re.I | re.S)
+
+
+def banca(page) -> str:
+    """Dopo l'ordine può aprirsi la verifica della carta: 'verifica', 'bloccata' se quella pagina dà errore, altrimenti niente."""
+    nostri, trovata = {urllib.parse.urlsplit(x).netloc for x in (BASE, *SITI.values())}, ""
+    for fr in page.frames:
+        try:
+            u = urllib.parse.urlsplit(fr.url)
+            if u.scheme not in ("http", "https") or u.netloc in nostri or re.search(r"(?:^|\.)amazon\.[a-z.]+$", u.netloc):
+                continue
+            if fr.parent_frame:  # molti riquadri della cassa sono nascosti e non chiedono niente
+                r = fr.frame_element().bounding_box()
+                if not r or r["width"] < 200 or r["height"] < 200:
+                    continue
+            if fr.parent_frame and not BANCA.search(u.netloc + u.path):
+                continue
+            trovata = trovata or "verifica"
+            if NEGATO.search(fr.locator("body").inner_text(timeout=1000)[:500]):
+                return "bloccata"
+        except PWError:
+            continue
+    return trovata
 
 
 def imposta_quantita(page, n: int) -> int:
@@ -873,7 +968,7 @@ def compra(page, conf: dict, p: dict, reale: bool, visibile: bool = False) -> st
         return chiudi("sospeso", "sospeso", "Non riesco a scegliere la quantità: niente ordine." if chiesti else "Hai già ordinato tutti i pezzi richiesti: niente ordine.")
     if pezzi < chiesti:
         registra(f"{p['nome'][:60]}: ne servono {chiesti}, Amazon ne offre {pezzi} per volta. Prendo {'quello' if pezzi == 1 else 'quelli'}.")
-    pag = page.evaluate(LEGGI_PAGINA)
+    pag = leggi_pagina(page, p["asin"])
     ok, motivo = valuta(p, pag)
     if not ok:
         registra(f"{p['nome']}: {motivo}")
@@ -920,11 +1015,11 @@ def compra(page, conf: dict, p: dict, reale: bool, visibile: bool = False) -> st
         return chiudi("sospeso", "sospeso", "Non riconosco la pagina della cassa: niente ordine. "
                                             "Ho salvato foto e struttura in dati/ultima_cassa.")
 
-    tot = totale_stabile(fr)
+    tot = totale_stabile(fr, paese(p["asin"]) == "uk")
     if tot is None:
         return chiudi("sospeso", "sospeso", "Non riesco a leggere il totale alla cassa: niente ordine. Ho salvato foto e struttura in dati/ultima_cassa.")
     articoli, sped = prezzo(pag["prezzo"]) * pezzi, p.get("spedizione_max", 0)
-    if tot > articoli + sped + 0.001:
+    if tot > articoli + sped + (0.05 if paese(p["asin"]) == "uk" else 0.001):  # la conversione arrotonda
         return chiudi("sospeso", "sospeso", f"Totale alla cassa {euro(tot)}: sono {euro(tot - articoli)} in più del prezzo, "
                                             f"e hai accettato al massimo {euro(sped)} di spedizione. Niente ordine.")
     if speso(conf) + tot > conf["spesa_massima_totale"] + 0.001:
@@ -939,7 +1034,7 @@ def compra(page, conf: dict, p: dict, reale: bool, visibile: bool = False) -> st
             e["ordini"] = e.get("ordini", 0) + 1
         salva(conf)
     registra(f"Premo il pulsante dell'ordine dopo {secondi()}, totale {euro(tot)}.")
-    inizio, avvisato = time.time(), False
+    inizio, avvisato, chiesto, bloccata = time.time(), False, False, 0.0
     b.click(no_wait_after=True)
     while time.time() < inizio + ATTESA_CONFERMA:
         page.wait_for_timeout(300)
@@ -959,7 +1054,26 @@ def compra(page, conf: dict, p: dict, reale: bool, visibile: bool = False) -> st
             quanti = "ORDINATO" if p.get("quantita", 1) == 1 else f"ORDINATI {p['presi']} pezzi su {p['quantita']}"
             return chiudi("attivo" if resta > 0 else "acquistato", "acquistato", f"{quanti} per {euro(tot)}. Controlla «I miei ordini»."
                           + (f" Continuo a cercare {'l’ultimo' if resta == 1 else f'gli altri {resta}'}." if resta > 0 else ""))
-        if not avvisato and time.time() > inizio + AVVISO_DOPO:
+        dalla_banca = banca(page)
+        STATO["fase"] = "banca" if dalla_banca else "acquisto"
+        if dalla_banca == "bloccata":
+            bloccata = bloccata or time.time()
+            if time.time() > bloccata + ATTESA_BLOCCATA:
+                msg = (f"Ho inviato l'ordine da {euro(tot)}, ma la pagina di verifica della banca è bloccata e non vedo la conferma. "
+                       "L'ordine può essere passato lo stesso: controlla «I miei ordini». Non riprovo da solo."
+                       + ("" if visibile else " Per le prossime volte prova «Mostra la finestra durante gli acquisti», in Limiti."))
+                notifica(f"⚠️ PELLAZBOT\n{p['nome']}\n{msg}\n{indirizzo(p['asin'])}")
+                return chiudi("da_verificare", "da_verificare", msg)
+        else:
+            bloccata = 0.0
+        if dalla_banca == "verifica" and not chiesto and time.time() > inizio + 3:  # un controllo automatico passa da solo in un attimo
+            chiesto = avvisato = True
+            registra("La banca chiede una verifica.")
+            notifica(f"🏦 PELLAZBOT\n{p['nome']}\nLa banca chiede di approvare il pagamento di {euro(tot)}. "
+                     + (f"Completa nella finestra aperta sul PC, entro {ATTESA_CONFERMA // 60} minuti." if visibile else
+                        f"Se ti arriva la richiesta nell'app della banca, approvala entro {ATTESA_CONFERMA // 60} minuti. Se invece vuole un codice, "
+                        "attiva «Mostra la finestra durante gli acquisti», in Limiti."))
+        if not avvisato and not dalla_banca and time.time() > inizio + AVVISO_DOPO:
             avvisato = True
             registra("Ordine inviato, conferma non ancora vista.")
             notifica(f"⚠️ PELLAZBOT\n{p['nome']}\nOrdine inviato per {euro(tot)}, ma non vedo ancora la conferma. Controlla «I miei ordini» "
@@ -1022,6 +1136,8 @@ def controlla(ctx, page, conf: dict, p: dict, modo: str, visibile: bool = False)
             else:
                 avvisa(f"{p['nome']}\n\n{motivo}. In modalità reale lo comprerei adesso.")
         return page, "comprerei"
+    if conf.get("finestra") and not visibile:
+        raise ServeFinestra
     esito = compra(page, conf, p, modo == "reale", visibile)
     if esito == "da_verificare":  # non chiude quella pagina: il pagamento potrebbe essere ancora in corso
         page = ctx.new_page()
@@ -1036,11 +1152,15 @@ def interrotto(p: dict, modo: str) -> None:
 
 
 def con_finestra(pw, conf: dict, p: dict, modo: str, motivo: ServeUtente) -> bool:
-    """Amazon chiede password o verifica: riapre il prodotto in una finestra visibile e aspetta te. Vero se è andata."""
+    """Amazon chiede password o verifica, o vuoi vedere gli acquisti: riapre il prodotto in una finestra visibile. Vero se si può continuare."""
+    scelta = isinstance(motivo, ServeFinestra)
     msg = f"{motivo} per «{p['nome'][:60]}». Apro una finestra sul PC: completa lì entro {ATTESA_UTENTE // 60} minuti e continuo da solo."
-    if modo == "reale":
-        notifica("🔑 PELLAZBOT\n" + msg)
-    avvisa(msg + "\n\nSe c'è, spunta «Resta connesso».")
+    if scelta:
+        registra(f"{p['nome'][:60]}: apro la finestra per l'acquisto.")
+    else:
+        if modo == "reale":
+            notifica("🔑 PELLAZBOT\n" + msg)
+        avvisa(msg + "\n\nSe c'è, spunta «Resta connesso».")
     ctx = apri_browser(pw, headless=False)
     try:
         controlla(ctx, ctx.pages[0] if ctx.pages else ctx.new_page(), conf, p, modo, visibile=True)
@@ -1048,8 +1168,11 @@ def con_finestra(pw, conf: dict, p: dict, modo: str, motivo: ServeUtente) -> boo
     except (ServeUtente, LookupError, RuntimeError, PWError) as e:
         if p["stato"] == "in_corso":
             interrotto(p, modo)
-        else:
-            avvisa(f"Richiesta di Amazon non completata ({str(e).splitlines()[0]}). Mi fermo: riavvia quando sei al PC.")
+            return scelta
+        if scelta and not isinstance(e, ServeUtente):  # pagina non caricata o finestra chiusa prima dell'ordine: riprova al prossimo giro
+            registra(f"{p['nome'][:60]}: acquisto non partito ({str(e).splitlines()[0][:100]}).")
+            return True
+        avvisa(f"Richiesta di Amazon non completata ({str(e).splitlines()[0]}). Mi fermo: riavvia quando sei al PC.")
         return False
     finally:
         try:
@@ -1288,8 +1411,8 @@ class LettoreListe:
         self.browser = None
 
 
-def monitora(modo: str, solo: str = "") -> None:
-    """Controlla e compra finché non lo fermi. Se si ferma da solo te lo scrive. `solo`: segue un prodotto e basta."""
+def monitora(modo: str, solo: tuple = ()) -> None:
+    """Controlla e compra finché non lo fermi. Se si ferma da solo te lo scrive. `solo`: segue questi prodotti e basta."""
     perche = "errore imprevisto"
     try:
         perche = _monitora(modo, solo)
@@ -1301,10 +1424,10 @@ def monitora(modo: str, solo: str = "") -> None:
             notifica(f"⏹️ PELLAZBOT si è fermato da solo: {perche}.\nPer farlo ripartire apri l'HUD e premi Avvia.")
 
 
-def _monitora(modo: str, solo: str = "") -> str:
+def _monitora(modo: str, solo: tuple = ()) -> str:
     """Restituisce perché si è fermato da solo; vuoto se l'hai fermato tu o se ha finito."""
     conf = leggi()
-    registra(f"Avvio in modalità {modo}, {'solo un prodotto, ' if solo else ''}browser invisibile.")
+    registra(f"Avvio in modalità {modo}, {'solo un prodotto, ' if len(solo) == 1 else f'solo {len(solo)} prodotti, ' if solo else ''}browser invisibile.")
     SCOLLEGATI.clear()
     with sync_playwright() as pw:
         ctx = apri_browser(pw)
@@ -1320,9 +1443,9 @@ def _monitora(modo: str, solo: str = "") -> str:
         try:
             while True:
                 attivi = [p for p in conf["prodotti"] if p["stato"] == "attivo" and not senza_prezzo(p) and not lista_chiusa(conf, p)
-                          and paese(p["asin"]) not in SCOLLEGATI and solo in ("", p["asin"])]
+                          and paese(p["asin"]) not in SCOLLEGATI and (not solo or p["asin"] in solo)]
                 if solo and not attivi:
-                    registra("Il prodotto scelto non è più da comprare: mi fermo.")
+                    registra("Ho finito con i prodotti scelti: mi fermo.")
                     return ""
                 if not attivi and not caccia.accesa() and all(completata(e) for e in conf.get("elenchi", [])):
                     registra("Acquisti delle liste completati: mi fermo." if conf.get("elenchi") else "Nessun prodotto attivo: mi fermo.")
@@ -1501,7 +1624,7 @@ def nuovo_prodotto(link: str, pmax: float, quantita: int, sped: float, venditori
     """Aggiunge un prodotto alla lista. ValueError, con la spiegazione, se qualcosa non va."""
     asin = codice(link)
     if not asin:
-        raise ValueError("Non riconosco il link. Deve contenere /dp/ seguito dal codice (non i link corti amzn.eu) ed essere di Amazon.it, .de, .fr, .es o .nl.")
+        raise ValueError("Non riconosco il link. Deve contenere /dp/ seguito dal codice (non i link corti amzn.eu) ed essere di Amazon.it, .de, .fr, .es, .nl o .co.uk.")
     regole = limiti(pmax, quantita, sped, venditori, calo)
     m = re.search(r"amazon\.[a-z.]+/([^/?]+)/dp/", link, re.I)
     nome = urllib.parse.unquote(m.group(1)).replace("-", " ")[:120] if m else asin
@@ -1550,7 +1673,7 @@ def finestra_accesso(finito) -> None:
                     try:
                         ctx.new_page().goto(SITI[x])
                     except PWError:  # un sito che non risponde non deve impedire gli altri accessi
-                        registra(f"Amazon.{x} non si è aperto: ricarica la sua scheda.")
+                        registra(f"{sito('.' + x)} non si è aperto: ricarica la sua scheda.")
                 page.bring_to_front()
                 visti: dict = {}
                 while ctx.pages and not finito():
@@ -1652,15 +1775,15 @@ def prova_cassa() -> None:
     monitora_cassa()
 
 
-def monitora_cassa(solo: str = "") -> None:
-    """Un solo giro fino alla cassa, senza ordinare. `solo`: con un prodotto e basta."""
+def monitora_cassa(solo: tuple = ()) -> None:
+    """Un solo giro fino alla cassa, senza ordinare. `solo`: con questi prodotti e basta."""
     conf = leggi()
     registra("Prova fino alla cassa: leggo il totale e non ordino.")
     with sync_playwright() as pw:
         ctx = apri_browser(pw)
         page = ctx.pages[0] if ctx.pages else ctx.new_page()
         try:
-            for p in [p for p in conf["prodotti"] if p["stato"] == "attivo" and not senza_prezzo(p) and solo in ("", p["asin"])]:
+            for p in [p for p in conf["prodotti"] if p["stato"] == "attivo" and not senza_prezzo(p) and (not solo or p["asin"] in solo)]:
                 if FERMA.is_set():
                     break
                 try:

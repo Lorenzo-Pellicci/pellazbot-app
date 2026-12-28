@@ -37,7 +37,7 @@ AVVIO = secrets.token_hex(4)
 EVENTI: deque = deque(maxlen=300)
 _numero = 0
 _lavoro = threading.Lock()      # un solo lavoro alla volta: monitoraggio, prova o accesso
-MODO = {"modo": "", "solo": ""}             # "" | prova | cassa | reale | accesso
+MODO = {"modo": "", "solo": ()}             # "" | prova | cassa | reale | accesso
 ACCESSO_FATTO = threading.Event()
 
 
@@ -60,7 +60,7 @@ def storico() -> None:
                 EVENTI[-1].update(ora=m.group(1), tipo="vecchio")
 
 
-def esegui(modo: str, funzione, solo: str = "") -> None:
+def esegui(modo: str, funzione, solo: tuple = ()) -> None:
     """Fa partire un lavoro in secondo piano. ValueError se ce n'è già uno."""
     if not _lavoro.acquire(blocking=False):
         raise ValueError("C'è già un'attività in corso: prima fermala.")
@@ -75,7 +75,7 @@ def esegui(modo: str, funzione, solo: str = "") -> None:
             a.registra(f"Errore: {(str(e) or type(e).__name__).splitlines()[0][:200]}")
         finally:
             a.STATO.update(fase="fermo", asin="", prossimo=0.0)
-            MODO.update(modo="", solo="")
+            MODO.update(modo="", solo=())
             _lavoro.release()
     threading.Thread(target=corri, daemon=True).start()
 
@@ -84,7 +84,7 @@ def stato(da: int) -> dict:
     with a.SERRATURA:
         conf = a.leggi()
         return {"avvio": AVVIO, "ora": time.time(), **MODO, **a.STATO, "fermando": bool(MODO["modo"]) and a.FERMA.is_set(),
-                "intervallo": max(a.INTERVALLO_MIN, conf["intervallo"]), "spesa_massima": conf["spesa_massima_totale"],
+                "intervallo": max(a.INTERVALLO_MIN, conf["intervallo"]), "spesa_massima": conf["spesa_massima_totale"], "finestra": bool(conf.get("finestra")),
                 "speso": a.speso(conf), "automatico": a.password_salvata(),
                 "keepa": {**{x: v for x, v in a.conf_keepa().items() if x not in ("visti", "ordini")}, **keepa.STATO,
                           "chiave": a.segreto_salvato("keepa.bin"), "oggi": a.presi_oggi(conf), "ricerche": dict(ricerche.STATO)},
@@ -100,15 +100,20 @@ def avvia(d: dict) -> None:
     modo, conf = d.get("modo"), a.leggi()
     if modo not in ("prova", "cassa", "reale"):
         raise ValueError("Modalità sconosciuta.")
-    solo = str(d.get("solo") or "")
-    if solo:
-        p = next((p for p in conf["prodotti"] if p["asin"] == solo), None)
-        if not p or p["stato"] != "attivo":
-            raise ValueError("Questo prodotto non è attivo: prima riattivalo.")
+    solo = d.get("solo") or ()
+    if not isinstance(solo, (list, tuple)):
+        raise ValueError("Prodotti scelti non validi.")
+    solo = tuple(str(x) for x in solo)
+    for x in solo:  # tutti o nessuno: così non ne resta fuori uno senza che tu lo sappia
+        p = next((p for p in conf["prodotti"] if p["asin"] == x), None)
+        if not p:
+            raise ValueError("Un prodotto scelto non è più nella lista.")
+        if p["stato"] != "attivo":
+            raise ValueError(f"«{p['nome'][:50]}» non è attivo: prima riattivalo.")
         if a.senza_prezzo(p):
-            raise ValueError("Prima scrivi il prezzo massimo di questo articolo.")
+            raise ValueError(f"Prima scrivi il prezzo massimo di «{p['nome'][:50]}».")
         if modo != "cassa" and a.lista_chiusa(conf, p):
-            raise ValueError("La sua lista ha già raggiunto il limite di acquisti.")
+            raise ValueError(f"La lista di «{p['nome'][:50]}» ha già raggiunto il limite di acquisti.")
     if not any(p["stato"] == "attivo" and not a.senza_prezzo(p) for p in conf["prodotti"]) and not (modo != "cassa" and (a.conf_keepa()["acceso"] or a.conf_keepa()["cerca_acceso"] or conf.get("elenchi"))):
         raise ValueError("Nessun prodotto attivo: aggiungine uno o riattivalo.")
     if modo == "cassa" and d.get("un_clic_spento") is not True:
@@ -231,6 +236,8 @@ def impostazioni(d: dict) -> None:
             raise ValueError(f"L'intervallo va da {a.INTERVALLO_MIN} secondi a 24 ore ({a.INTERVALLO_MAX} secondi).")
         spesa = a.importo(d["spesa"]) if "spesa" in d else conf["spesa_massima_totale"]
         conf["intervallo"], conf["spesa_massima_totale"] = int(sec), spesa
+        if isinstance(d.get("finestra"), bool):
+            conf["finestra"] = d["finestra"]
         a.salva(conf)
 
 

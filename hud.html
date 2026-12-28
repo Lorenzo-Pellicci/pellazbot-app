@@ -110,7 +110,7 @@ body:not([data-modo=""]) #via{background:var(--fondo);color:var(--testo);border-
 .azioni{display:flex;gap:1px;justify-content:flex-end}
 .icona{width:34px;height:34px;padding:0;display:grid;place-items:center;border-color:transparent;background:transparent;color:var(--fioco)}
 .icona:hover:not(:disabled){color:var(--testo);border-color:transparent} .icona svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
-.icona[aria-pressed=true]{color:var(--azione)} .icona[aria-pressed=true] svg{fill:currentColor}
+.icona[aria-pressed=true]{color:var(--azione)} .icona[aria-pressed=true] svg{fill:currentColor} .scelta .play svg{fill:none} .riga.scelta{box-shadow:inset 4px 0 var(--azione)} #togli{width:100%}
 .azioni .parola{padding:4px 7px;font-size:13px;white-space:nowrap}
 .vuoto{color:var(--fioco);padding:72px 20px;text-align:center} .vuoto strong{display:block;color:var(--testo);font-size:18px;margin-bottom:4px} .vuoto p{margin:0 0 18px}
 @container prodotti (max-width:690px){
@@ -142,7 +142,7 @@ form{display:flex;flex-direction:column;gap:13px}
 .due{display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:end}
 .spunta{display:flex;gap:10px;align-items:flex-start} input[type=checkbox]{width:18px;height:18px;accent-color:var(--azione);margin:2px 0 0;flex:none}
 .fondo{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:10px;margin-top:6px}
-.sbaglio{color:var(--male)!important;margin:0!important;min-height:1.45em;font-weight:600}
+#dp-olanda,#dp-inglese{color:var(--attento);font-weight:600} .sbaglio{color:var(--male)!important;margin:0!important;min-height:1.45em;font-weight:600}
 .canale{display:grid;grid-template-columns:auto 1fr auto;gap:0 12px;align-items:center;border-top:1px solid var(--linea);padding-top:14px}
 .canale b{font-size:15px} .canale small{grid-column:2;color:var(--fioco);font-size:13.5px} .canale button{grid-row:1/3;grid-column:3} .canale p{grid-column:1/-1;margin:8px 0 0;font-size:13.5px}
 #dn-abbina{color:var(--testo);background:var(--alto);border-radius:6px;padding:10px 12px;margin:0}
@@ -219,6 +219,7 @@ nav,#b-ferma,#conto h2,#conto p,.breve{display:none} header #conto{display:flex}
         <p id="spiega"></p>
         <label id="ritmo">Controlla ogni <select id="ogni"></select></label>
         <button id="via">Avvia</button>
+        <button id="togli" hidden>Togli la scelta</button>
       </div>
     </div>
     <div class="riquadro">
@@ -252,7 +253,9 @@ nav,#b-ferma,#conto h2,#conto p,.breve{display:none} header #conto{display:flex}
 <dialog id="d-prodotto"><form method="dialog">
   <h2 id="dp-titolo"></h2>
   <label class="campo" id="dp-link">Link di uno o più articoli, o di una Lista dei desideri condivisa<textarea name="link" rows="4" autocomplete="off" spellcheck="false" placeholder="https://www.amazon.it/…/dp/…"></textarea></label>
-  <p id="dp-estero">Vanno bene anche i link di Amazon.de, .fr, .es e .nl. Lì accetta qualche euro di spedizione: alla cassa può cambiare anche l'IVA.</p>
+  <p id="dp-estero">Vanno bene anche i link di Amazon.de, .fr, .es, .nl e .co.uk. Lì accetta qualche euro di spedizione: alla cassa può cambiare anche l'IVA.</p>
+  <p id="dp-olanda" hidden>Amazon.nl consegna solo in Olanda e Belgio: con un indirizzo italiano il prodotto risulterà sempre non disponibile.</p>
+  <p id="dp-inglese" hidden>Amazon.co.uk: scrivi i limiti in euro, le sterline le converto io. Alla cassa si aggiungono dogana e IVA: contale in «Spedizione massima».</p>
   <label class="campo" id="dp-tipo">Compra quando<select name="tipo"><option value="euro">Costa al massimo…<option value="calo">Cala dal prezzo attuale di almeno…<option value="singoli">Lista: un prezzo diverso per ogni articolo</select></label>
   <div class="due">
     <label class="campo" id="dp-euro">Prezzo massimo per pezzo, €<input name="prezzo_max" inputmode="decimal" autocomplete="off" placeholder="499,90"></label>
@@ -293,6 +296,7 @@ nav,#b-ferma,#conto h2,#conto p,.breve{display:none} header #conto{display:flex}
   <label class="campo">Spesa massima totale, €<input name="spesa" inputmode="decimal" autocomplete="off"></label>
   <label class="campo">Secondi tra un controllo e l'altro (da 30 a 86400)<input name="intervallo" inputmode="numeric" autocomplete="off"></label>
   <p>Sotto i 60 secondi Amazon può chiedere più spesso un CAPTCHA.</p>
+  <label class="spunta"><input type="checkbox" name="finestra"><span>Mostra la finestra durante gli acquisti. Serve se la banca vuole un'approvazione: ogni acquisto parte qualche secondo più tardi.</span></label>
   <p class="sbaglio" role="alert"></p>
   <div class="fondo"><button type="button" data-chiudi>Annulla</button><button class="pieno">Salva</button></div>
 </form></dialog>
@@ -387,7 +391,7 @@ function lettura(p) {
     case 'acquistato': return {tono: 'ok', r: 0.62, testo: 'Ordinato' + (p.totale ? ' per ' + euro(p.totale) : '')};
     case 'non_pagato': return {tono: 'male', r: 0.62, testo: 'Ordine creato, pagamento rifiutato'};
     case 'da_verificare': return {tono: 'attento', r: 0.62, testo: 'Ordine da verificare'};
-    case 'in_corso': return S.fase === 'acquisto' || S.fase === 'password' ? {tono: 'vivo', r: 0.62, testo: 'Acquisto in corso…'}
+    case 'in_corso': return S.fase === 'banca' ? {tono: 'vivo', r: 0.62, testo: 'La banca chiede una verifica…'} : S.fase === 'acquisto' || S.fase === 'password' ? {tono: 'vivo', r: 0.62, testo: 'Acquisto in corso…'}
       : {tono: 'attento', r: 0.62, testo: 'Interrotto: controlla gli ordini'};
     case 'sospeso': return {tono: '', r: 1, testo: 'In pausa'};
   }
@@ -400,6 +404,7 @@ const distanza = (v, p) => v.ok ? 0.62 : v.vendibile ? 0.68 + 0.24 * Math.min(1,
 
 /* ---------- righe ---------- */
 const ICONE = {
+  scelto: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM8 12.200l2.800 2.800 5.200-5.800',
   solo: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM10 8.5l5.500 3.500-5.500 3.500z',
   pausa: 'M8 5v14M16 5v14', riprendi: 'M7 5l12 7-12 7z', stella: 'M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.9-5.2-2.8-5.2 2.8 1-5.9L3.500 9.700l5.900-.8z',
   matita: 'M4 20l1-4L16.500 4.500l3 3L8 19zM14.500 6.500l3 3', cestino: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5'};
@@ -408,7 +413,7 @@ function icona(nome, titolo, fai) {
   s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('aria-hidden', 'true'); p.setAttribute('d', ICONE[nome]); s.append(p); b.append(s);
   b.type = 'button'; b.title = titolo; b.setAttribute('aria-label', titolo); b.onclick = fai; return b;
 }
-const paese = x => x.split('.')[1] || '';   // vuoto: Amazon.it
+const paese = x => x.split('.')[1] || '', dominio = p => p === 'uk' ? 'co.uk' : p || 'it';   // paese vuoto: Amazon.it
 function scheda(p, l) {
   const li = el('li', 'riga' + (S.asin === p.asin && S.modo ? ' ora' : '') + (p.stato === 'sospeso' ? ' ferma' : '') + (l.tono === 'ok' && p.stato === 'attivo' ? ' affare' : '')), v = p.visto, tel = stretto.matches;
   li.dataset.tono = l.tono;
@@ -418,7 +423,7 @@ function scheda(p, l) {
   const testo = el('div', 'testi'), nome = el('div', 'nome', p.nome), breve = /sopra il massimo/.test(l.testo) ? 'Sopra il massimo' : l.testo; nome.title = p.nome;
   testo.append(nome); if (tel) testo.append(el('span', 'esito', l.testo)); testo.append(el('span', 'esito' + (tel ? ' breve' : ''), breve));
   const e = S.elenchi.find(x => x.id === p.elenco), come = !tel && e && e.limiti.spedizione_max === p.spedizione_max && String(e.limiti.venditori) === String(p.venditori);   // uguali alla lista: sono già scritti lì
-  const altro = [paese(p.asin) && 'Amazon.' + paese(p.asin), p.quantita > 1 && (p.presi ? `ordinati ${p.presi} su ${p.quantita}` : p.quantita + ' pezzi'), !come && venditori(p.venditori), !come && 'spedizione max ' + euro(p.spedizione_max), p.keepa && (p.keepa.simili ? 'articoli simili circa ' : 'di solito ') + euro(p.keepa.media),
+  const altro = [paese(p.asin) && 'Amazon.' + dominio(paese(p.asin)), p.quantita > 1 && (p.presi ? `ordinati ${p.presi} su ${p.quantita}` : p.quantita + ' pezzi'), !come && venditori(p.venditori), !come && 'spedizione max ' + euro(p.spedizione_max), p.keepa && (p.keepa.simili ? 'articoli simili circa ' : 'di solito ') + euro(p.keepa.media),
     p.stato === 'attivo' && S.prioritari.includes(p.asin) && 'ogni ' + durata(S.ritmo_prioritario), p.stato === 'attivo' && v && 'visto alle ' + new Date(v.ora * 1000).toLocaleTimeString('it-IT', {hour: '2-digit', minute: '2-digit'})].filter(Boolean).join(' · ');
   if (altro) testo.append(el('span', 'limiti', altro));
   if (p.nota && p.stato !== 'attivo' && l.tono !== 'vivo') testo.append(el('div', 'nota', p.nota));
@@ -433,7 +438,7 @@ function scheda(p, l) {
   const az = el('div', 'azioni'), dillo = (azione, altro) => () => prova(() => manda('prodotto', {azione, asin: p.asin, ...altro}));
   if (p.stato === 'attivo') {
     const s = icona('stella', 'Priorità: controlla più spesso degli altri', dillo('priorita', {valore: !p.priorita})); s.setAttribute('aria-pressed', !!p.priorita);
-    if (!S.modo) az.append(icona('solo', 'Avvia solo questo, nella modalità scelta', () => avvia(p)));
+    if (!S.modo) az.append((() => { const b = icona(scelti.has(p.asin) ? 'scelto' : 'solo', 'Scegli: poi premi Avvia per far partire solo i prodotti scelti', () => { scelti[scelti.has(p.asin) ? 'delete' : 'add'](p.asin); disegna(); }); b.setAttribute('aria-pressed', scelti.has(p.asin)); b.classList.add('play'); li.classList.toggle('scelta', scelti.has(p.asin)); return b; })());
     az.append(s, icona('pausa', 'Metti in pausa', dillo('sospendi')));
   } else if (p.stato === 'sospeso') az.append(icona('riprendi', 'Riattiva', dillo('riattiva')));
   else { const b = el('button', 'parola', 'Riordina'); b.onclick = dillo('riattiva'); az.append(b); }
@@ -453,7 +458,7 @@ function scheda(p, l) {
 const venditori = v => v === 'amazon' ? 'solo Amazon' : v === 'qualsiasi' ? 'qualsiasi venditore' : v.join(', ');
 
 /* le righe si rifanno solo se cambiano: con cento prodotti i pulsanti non devono sparire sotto il dito */
-const righe = new Map();
+const righe = new Map(), scelti = new Set();   // scelti: con il pulsante ▶, per farli partire da soli
 const ORDINE = ['acquistato', 'non_pagato', 'da_verificare', 'in_corso'];
 const distacco = p => p.visto && p.visto.prezzo && p.prezzo_max ? p.visto.prezzo / p.prezzo_max : Infinity;
 function lista() {
@@ -463,7 +468,7 @@ function lista() {
   if (o === 'nome') quali.sort((a, b) => a.nome.localeCompare(b.nome, 'it')); else if (o) quali.sort((a, b) => distacco(a) - distacco(b) || 0);
   $('#quanti').textContent = !S.prodotti.length ? '' : quali.length === S.prodotti.length ? quali.length : quali.length + ' di ' + S.prodotti.length;
   const riga = p => {
-    const l = lettura(p), f = JSON.stringify([p, l, S.asin === p.asin && S.modo, !S.modo, S.prioritari.includes(p.asin)]), c = righe.get(p.asin);
+    const l = lettura(p), f = JSON.stringify([p, l, S.asin === p.asin && S.modo, !S.modo && scelti.has(p.asin), !S.modo, S.prioritari.includes(p.asin)]), c = righe.get(p.asin);
     if (c && c.f === f) return c.li;
     const li = scheda(p, l); righe.set(p.asin, {f, li}); return li;
   };
@@ -498,9 +503,9 @@ function frase() {
   if (!S.modo && !attivi && caccio()) return f.replaceChildren(el('b', 'fermo', 'Fermo'), 'Pronto a cercare cali di prezzo.');
   if (!S.modo) return f.replaceChildren(el('b', 'fermo', 'Fermo'), attivi ? `${attivi === 1 ? 'Un prodotto pronto' : attivi + ' prodotti pronti'} da controllare.` : 'Nessun prodotto attivo.');
   const cosa = S.modo === 'accesso' ? 'completa l\'accesso nella finestra aperta' : S.fermando ? (S.fase === 'acquisto' ? 'mi fermo appena finito questo ordine' : 'mi sto fermando')
-    : {controllo: 'sto guardando un prodotto', lista: 'sto leggendo la tua lista', acquisto: S.modo === 'cassa' ? 'sono alla cassa' : 'sto comprando', password: 'Amazon chiede la password: completa la finestra aperta', attesa: 'in attesa del prossimo controllo'}[S.fase] || 'avvio il browser';
-  const uno = S.solo && S.prodotti.find(p => p.asin === S.solo);
-  f.replaceChildren(el('b', '', NOMI[S.modo]), cosa[0].toUpperCase() + cosa.slice(1) + '.' + (uno ? ` Solo «${uno.nome.slice(0, 40)}${uno.nome.length > 40 ? '…' : ''}».` : ''));
+    : {controllo: 'sto guardando un prodotto', lista: 'sto leggendo la tua lista', acquisto: S.modo === 'cassa' ? 'sono alla cassa' : 'sto comprando', banca: 'la banca chiede di approvare il pagamento', password: 'Amazon chiede la password: completa la finestra aperta', attesa: 'in attesa del prossimo controllo'}[S.fase] || 'avvio il browser';
+  const uno = S.solo.length === 1 && S.prodotti.find(p => p.asin === S.solo[0]);
+  f.replaceChildren(el('b', '', NOMI[S.modo]), cosa[0].toUpperCase() + cosa.slice(1) + '.' + (uno ? ` Solo «${uno.nome.slice(0, 40)}${uno.nome.length > 40 ? '…' : ''}».` : S.solo.length ? ` Solo ${S.solo.length} prodotti scelti.` : ''));
 }
 
 const durata = s => s < 60 ? s + ' secondi' : s % 60 ? `${Math.floor(s / 60)} min ${s % 60} s` : s % 3600 ? (s === 60 ? '1 minuto' : s / 60 + ' minuti') : (s === 3600 ? '1 ora' : s / 3600 + ' ore');
@@ -545,7 +550,7 @@ function elenchi() {
   for (const e of S.elenchi) {
     const r = el('li', 'elenco'), a = el('button', 'apri'), t = el('span'), m = e.limiti, miei = S.prodotti.filter(p => p.elenco === e.id), n = miei.length, senza = S.prodotti.filter(p => p.elenco === e.id && manca(p)).length;
     t.append(el('b', '', e.nome || 'Lista dei desideri'), el('small', e.errore ? 'male' : '', e.errore ? e.errore[0].toUpperCase() + e.errore.slice(1) + '.'
-      : [paese(e.id) && 'Amazon.' + paese(e.id), n === 1 ? 'un articolo' : n && n + ' articoli', m.singoli ? 'un prezzo per ogni articolo' : m.calo ? `compro a −${m.calo}%` : 'max ' + euro(m.prezzo_max), venditori(m.venditori), 'spedizione max ' + euro(m.spedizione_max),
+      : [paese(e.id) && 'Amazon.' + dominio(paese(e.id)), n === 1 ? 'un articolo' : n && n + ' articoli', m.singoli ? 'un prezzo per ogni articolo' : m.calo ? `compro a −${m.calo}%` : 'max ' + euro(m.prezzo_max), venditori(m.venditori), 'spedizione max ' + euro(m.spedizione_max),
          e.acquisti_max && (e.finita ? `limite di ${e.acquisti_max === 1 ? 'un acquisto' : e.acquisti_max + ' acquisti'} raggiunto` : `acquisti ${e.ordini || 0} su ${e.acquisti_max}`),
          e.finita ? '' : e.ora ? 'letta alle ' + new Date(e.ora * 1000).toLocaleTimeString('it-IT') + (e.completa ? '' : ', non tutta') : S.modo ? 'la leggo tra poco' : 'la leggo quando premi Avvia'].filter(Boolean).join(' · ')));
     if (senza) t.append(el('small', 'attento', senza === 1 ? ' Un articolo aspetta il prezzo.' : ` ${senza} articoli aspettano il prezzo.`));
@@ -582,7 +587,9 @@ function disegna() {
   const scelto = $('#modi input:checked').value;
   $('#spiega').textContent = SPIEGA[scelto];
   const via = $('#via');
-  via.textContent = fermo ? 'Avvia' : S.fermando ? 'Mi fermo…' : 'Ferma';
+  for (const x of scelti) if (!S.prodotti.some(p => p.asin === x && p.stato === 'attivo')) scelti.delete(x);
+  $('#togli').hidden = !fermo || !scelti.size;
+  via.textContent = fermo ? !scelti.size ? 'Avvia' : scelti.size === 1 ? 'Avvia quello scelto' : `Avvia i ${scelti.size} scelti` : S.fermando ? 'Mi fermo…' : 'Ferma';
   via.disabled = S.fermando || S.modo === 'accesso'; $('#comandi').dataset.scelto = scelto;
   $('#b-accedi').disabled = !fermo; $('#b-accedi').hidden = $('#b-auto').hidden = remoto; $('#dal-pc').hidden = !remoto;
   $('#b-ferma').hidden = fermo || S.modo === 'accesso'; $('#b-ferma').disabled = S.fermando; $('#b-ferma').textContent = S.fermando ? 'Mi fermo…' : 'Ferma';
@@ -594,7 +601,7 @@ function disegna() {
   ritmo(); caccia(); canali(); elenchi(); lista();
   const acc = $('#d-accesso');
   const altri = [...new Set([...S.prodotti.map(p => paese(p.asin)), ...S.elenchi.map(e => paese(e.id))].filter(Boolean))];
-  $('#da-paesi').hidden = !altri.length; $('#da-paesi').textContent = `Ho aperto una scheda per ogni paese che usi: accedi in tutte (Amazon.it, ${altri.map(x => '.' + x).join(', ')}).`;
+  $('#da-paesi').hidden = !altri.length; $('#da-paesi').textContent = `Ho aperto una scheda per ogni paese che usi: accedi in tutte (Amazon.it, ${altri.map(x => '.' + dominio(x)).join(', ')}).`;
   if (S.modo === 'accesso' && !acc.open) acc.showModal(); else if (S.modo !== 'accesso' && acc.open) acc.close();
 }
 
@@ -649,6 +656,9 @@ function apri(id, valori, invia) {
     try { await invia(Object.fromEntries(new FormData(f)), f); d.close(); } catch (e) { err.textContent = e.message; } };
   d.showModal();
 }
+const olanda = () => { $('#dp-olanda').hidden = $('#dp-link').hidden || !/amazon\.nl(?![a-z])/i.test($('#dp-link textarea').value);
+  $('#dp-inglese').hidden = $('#dp-link').hidden || !/amazon\.co\.uk/i.test($('#dp-link textarea').value); };
+$('#dp-link textarea').addEventListener('input', olanda);
 function apriPrezzi(e) {
   const m = e.limiti, regola = m.singoli ? 'nessuno' : m.calo ? `−${m.calo}%` : cifra(m.prezzo_max), prima = {};
   $('#dz-testo').textContent = (m.singoli ? 'Scrivi quanto vuoi pagare al massimo per un pezzo. Se lasci vuoto, l\'articolo non viene comprato.' : 'Scrivi un massimo solo dove vuoi un prezzo diverso. Se lasci vuoto vale la regola della lista.')
@@ -664,12 +674,12 @@ function apriProdotto(p, e) {
   $('#d-prodotto [value=singoli]').disabled = false;
   const v = p || e && e.limiti, regola = !v || v.venditori === 'amazon' ? '' : v.venditori === 'qualsiasi' ? '*' : v.venditori[0].toLowerCase() === 'amazon' ? 'anche' : 'nomi', conNomi = r => r === 'nomi' || r === 'anche', sel = $('#d-prodotto select[name=regola]');
   $('#dp-titolo').textContent = e ? 'Limiti della lista' : p ? 'Modifica i limiti' : 'Aggiungi'; $('#dp-ok').textContent = v ? 'Salva' : 'Aggiungi';
-  $('#dp-link').hidden = $('#dp-estero').hidden = !!v; $('#dp-reale').hidden = S.modo !== 'reale';
+  $('#dp-link').hidden = $('#dp-estero').hidden = !!v; olanda(); $('#dp-reale').hidden = S.modo !== 'reale';
   const tipo = $('#d-prodotto select[name=tipo]'); $('#dp-tipo').hidden = !!p;
   tipo.onchange = () => { const c = !p && tipo.value === 'calo', s = !p && tipo.value === 'singoli'; $('#dp-calo').hidden = !c; $('#dp-euro').hidden = c || s; $('#dp-singoli').hidden = !s; };
   const link = $('#d-prodotto textarea'); link.oninput = () => { const l = /wishlist/i.test(link.value), o = tipo.querySelector('[value=singoli]'); $('#dp-acquisti').hidden = !l; o.hidden = o.disabled = !l; if (!l && tipo.selectedIndex < 0 || !l && tipo.value === 'singoli') { tipo.value = 'euro'; tipo.onchange(); } };
   sel.onchange = () => { $('#dp-nomi').hidden = !conNomi(sel.value); };
-  apri('#d-prodotto', {link: e ? `https://www.amazon.${paese(e.id) || 'it'}/hz/wishlist/ls/${e.id.split('.')[0]}` : '', tipo: e && e.limiti.singoli ? 'singoli' : e && e.limiti.calo ? 'calo' : 'euro', acquisti_max: e ? e.acquisti_max || '' : '1', calo: e && e.limiti.calo || '50', prezzo_max: v && v.prezzo_max ? cifra(v.prezzo_max) : '', spedizione_max: v ? cifra(v.spedizione_max) : '0', quantita: String(v ? v.quantita : 1), regola, nomi: conNomi(regola) ? v.venditori.slice(regola === 'anche' ? 1 : 0).join(', ') : ''},
+  apri('#d-prodotto', {link: e ? `https://www.amazon.${dominio(paese(e.id))}/hz/wishlist/ls/${e.id.split('.')[0]}` : '', tipo: e && e.limiti.singoli ? 'singoli' : e && e.limiti.calo ? 'calo' : 'euro', acquisti_max: e ? e.acquisti_max || '' : '1', calo: e && e.limiti.calo || '50', prezzo_max: v && v.prezzo_max ? cifra(v.prezzo_max) : '', spedizione_max: v ? cifra(v.spedizione_max) : '0', quantita: String(v ? v.quantita : 1), regola, nomi: conNomi(regola) ? v.venditori.slice(regola === 'anche' ? 1 : 0).join(', ') : ''},
     async d => { if (conNomi(d.regola) && !d.nomi.trim()) throw new Error('Scrivi almeno un venditore.');
       const r = await manda('prodotto', {azione: p ? 'modifica' : 'aggiungi', asin: p?.asin, link: d.link, acquisti_max: d.acquisti_max, singoli: !p && d.tipo === 'singoli', calo: !p && d.tipo === 'calo' ? d.calo || '-' : '', prezzo_max: d.prezzo_max, spedizione_max: d.spedizione_max, quantita: d.quantita, venditori: d.regola === 'nomi' ? d.nomi : d.regola === 'anche' ? 'Amazon, ' + d.nomi : d.regola});
       if (r.saltati) avvisa(`Aggiunti ${r.aggiunti} prodotti, saltati ${r.saltati}: già in lista o link non riconosciuti.`); });
@@ -692,7 +702,7 @@ for (const n of ['telegram', 'discord']) {
   $('#dn-' + n + '-si').onchange = ev => canale(ev.currentTarget, {azione: 'accendi', canale: n, valore: ev.currentTarget.checked});
 }
 $('#d-notifiche form').onsubmit = async e => { e.preventDefault(); if (await canale($('#dn-prova'), {azione: 'prova'}, 'Invio…')) $('#d-notifiche .sbaglio').textContent = 'Inviata: controlla i canali accesi.'; };
-function limiti(perche) { apri('#d-limiti', {spesa: cifra(S.spesa_massima), intervallo: S.intervallo}, d => manda('impostazioni', d)); if (perche) $('#d-limiti .sbaglio').textContent = perche; }
+function limiti(perche) { apri('#d-limiti', {spesa: cifra(S.spesa_massima), intervallo: S.intervallo, finestra: S.finestra}, (d, f) => manda('impostazioni', {...d, finestra: f.elements.finestra.checked})); if (perche) $('#d-limiti .sbaglio').textContent = perche; }
 $('#b-limiti').onclick = () => S && limiti();
 $('#b-auto').onclick = () => { $('#d-auto .sbaglio').textContent = ''; $('#d-auto').showModal(); };
 $('#da-dimentica').onclick = () => prova(async () => { await manda('password', {azione: 'dimentica'}); $('#d-auto').close(); });
@@ -706,10 +716,11 @@ $('#dk-collega').onclick = async ev => { const b = ev.currentTarget, err = $('#d
 $('#d-accesso').addEventListener('cancel', e => e.preventDefault());
 $('#d-accesso form').onsubmit = e => { e.preventDefault(); prova(() => manda('accesso_fatto')); };
 $('#via').onclick = () => { if (S) S.modo ? prova(() => manda('ferma')) : avvia(); };
-function avvia(p) {   // senza prodotto: tutti
-  const solo = p ? p.asin : '';
+$('#togli').onclick = () => { scelti.clear(); disegna(); };
+function avvia() {   // nessuno scelto: tutti
+  const solo = [...scelti];
   const modo = $('#modi input:checked').value, attivi = S.prodotti.filter(p => p.stato === 'attivo');
-  if (!solo && !attivi.length && !((caccio() || S.elenchi.length) && modo !== 'cassa')) return avvisa('Nessun prodotto attivo: aggiungine uno o riattivalo.', true);
+  if (!solo.length && !attivi.length && !((caccio() || S.elenchi.length) && modo !== 'cassa')) return avvisa('Nessun prodotto attivo: aggiungine uno o riattivalo.', true);
   if (modo === 'prova') return prova(() => manda('avvia', {modo, solo}));
   if (modo === 'cassa') return apri('#d-cassa', {spesa: cifra(S.spesa_massima || ''), spento: false}, (d, f) => manda('avvia', {modo, solo, spesa: d.spesa, un_clic_spento: f.elements.spento.checked}));
   if (S.spesa_massima <= S.speso) return limiti('Prima imposta una spesa massima più alta di quanto già ordinato: ' + euro(S.speso) + '.');
