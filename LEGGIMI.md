@@ -31,7 +31,8 @@ Se resta acceso a lungo, un avviso dice quando ce n'è una: spegnilo e riaprilo.
    **Pezzi, al massimo**: se ne chiedi 5 e Amazon ne offre uno, compra quello e continua a cercare gli altri. Sono ordini separati: la
    spedizione può ripetersi, e se c'è un limite per cliente Amazon può annullare quelli dopo il primo. Se Amazon segnala un ordine
    uguale a uno recente, il bot si ferma e ti avvisa.
-3. Scegli la modalità e premi **Avvia**:
+3. Scegli la modalità e premi **Avvia**. Per farne partire uno solo, a bot fermo premi il pulsante ▶ sulla sua riga: gli altri prodotti,
+   le liste e i cali di prezzo restano fermi. Per tornare a tutti: **Ferma**, poi **Avvia**.
    - **Prova**: controlla e avvisa soltanto.
    - **Fino alla cassa**: un giro solo, legge il totale e non ordina.
    - **Reale**: compra davvero, **senza altre conferme**, entro la spesa massima impostata in «Limiti».
@@ -120,11 +121,22 @@ pagamento a [Keepa](https://keepa.com/api): la chiave si scrive in una finestra 
 - Le parole cercate sono intere: «ram» non trova «ceramica». Ne basta una nel titolo; quelle escluse hanno la precedenza.
 - Keepa non è istantaneo: alcuni errori durano pochi minuti e possono sfuggire. Amazon può annullare un ordine con prezzo sbagliato.
 
+## Altri paesi: Germania, Francia, Spagna e Olanda
+
+Incolla il link di Amazon.de, .fr, .es o .nl: vale per i prodotti e per le Liste dei desideri. I cali di prezzo cercano solo su Amazon.it.
+
+- **Accesso**: ogni paese vuole il suo. «Accedi ad Amazon» apre una scheda per ogni paese che usi: aggiungi prima un prodotto, poi accedi.
+  In ognuno controlla indirizzo, pagamento e 1-Click. Se in un paese non sei collegato, si fermano solo i suoi prodotti.
+- **Spedizione e IVA**: verso l'Italia la spedizione spesso si paga e alla cassa l'IVA può cambiare. Il bot ordina solo se il totale resta
+  entro prezzo più «spedizione massima»: con 0 di solito si ferma.
+- **Stesso articolo in due paesi**: sono due prodotti separati. Se tornano disponibili insieme il bot li compra tutti e due.
+- Prima di usare un paese in Reale fai una prova **Fino alla cassa**: le scritte della cassa cambiano da paese a paese.
+
 ## Accesso automatico
 
 Amazon non scollega l'account, ma alla cassa richiede la password se l'ultima volta è passato troppo tempo. Con «Accesso
 automatico» la salvi in una finestra di Windows e PELLAZBOT la scrive da solo quando serve, solo nella pagina di accesso di
-Amazon.it. È cifrata da Windows in `dati/accesso.bin` e si apre solo con il tuo utente su questo PC; «Dimentica password» la
+Amazon (.it, .de, .fr, .es e .nl). È cifrata da Windows in `dati/accesso.bin` e si apre solo con il tuo utente su questo PC; «Dimentica password» la
 cancella. Se è sbagliata fa un solo tentativo. CAPTCHA e codici restano a te.
 
 ## Notifiche: Telegram e Discord

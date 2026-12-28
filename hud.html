@@ -88,7 +88,7 @@ body:not([data-modo=""]) #via{background:var(--fondo);color:var(--testo);border-
 #filtri{display:flex;gap:8px;margin-top:10px} #filtri input{flex:1;min-width:0}
 :is(#filtri,#ritmo) :is(input,select):hover{border-color:var(--fioco)}
 ::placeholder{color:var(--fioco);opacity:1}
-#colonne,.riga{display:grid;grid-template-columns:42px minmax(0,1fr) 76px 76px 86px 138px;column-gap:14px;align-items:center}
+#colonne,.riga{display:grid;grid-template-columns:42px minmax(0,1fr) 76px 76px 86px 172px;column-gap:14px;align-items:center}
 #colonne{margin:12px -20px 0;padding:7px 20px;font-size:13px;color:var(--fioco);background:var(--piano);border-block:1px solid var(--linea);overflow:hidden;scrollbar-gutter:stable}
 #colonne :nth-child(1){grid-column:1/3} #colonne :nth-child(n+2){text-align:right}
 #lista{flex:1;overflow:auto;scrollbar-gutter:stable;list-style:none;margin:0 -20px;padding:0 0 20px}
@@ -252,6 +252,7 @@ nav,#b-ferma,#conto h2,#conto p,.breve{display:none} header #conto{display:flex}
 <dialog id="d-prodotto"><form method="dialog">
   <h2 id="dp-titolo"></h2>
   <label class="campo" id="dp-link">Link di uno o più articoli, o di una Lista dei desideri condivisa<textarea name="link" rows="4" autocomplete="off" spellcheck="false" placeholder="https://www.amazon.it/…/dp/…"></textarea></label>
+  <p id="dp-estero">Vanno bene anche i link di Amazon.de, .fr, .es e .nl. Lì accetta qualche euro di spedizione: alla cassa può cambiare anche l'IVA.</p>
   <label class="campo" id="dp-tipo">Compra quando<select name="tipo"><option value="euro">Costa al massimo…<option value="calo">Cala dal prezzo attuale di almeno…<option value="singoli">Lista: un prezzo diverso per ogni articolo</select></label>
   <div class="due">
     <label class="campo" id="dp-euro">Prezzo massimo per pezzo, €<input name="prezzo_max" inputmode="decimal" autocomplete="off" placeholder="499,90"></label>
@@ -304,6 +305,7 @@ nav,#b-ferma,#conto h2,#conto p,.breve{display:none} header #conto{display:flex}
 
 <dialog id="d-accesso"><form method="dialog">
   <h2>Accedi nella finestra di Amazon</h2>
+  <p id="da-paesi" hidden></p>
   <p>Scrivi la password solo lì e spunta «Resta connesso». Controlla anche che indirizzo e pagamento predefiniti siano giusti, che 1-Click sia disattivato e che il carrello sia vuoto.</p>
   <p class="sbaglio" role="alert"></p>
   <div class="fondo"><button class="pieno">Ho finito</button></div>
@@ -398,6 +400,7 @@ const distanza = (v, p) => v.ok ? 0.62 : v.vendibile ? 0.68 + 0.24 * Math.min(1,
 
 /* ---------- righe ---------- */
 const ICONE = {
+  solo: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM10 8.5l5.500 3.500-5.500 3.500z',
   pausa: 'M8 5v14M16 5v14', riprendi: 'M7 5l12 7-12 7z', stella: 'M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.9-5.2-2.8-5.2 2.8 1-5.9L3.500 9.700l5.900-.8z',
   matita: 'M4 20l1-4L16.500 4.500l3 3L8 19zM14.500 6.500l3 3', cestino: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5'};
 function icona(nome, titolo, fai) {
@@ -405,6 +408,7 @@ function icona(nome, titolo, fai) {
   s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('aria-hidden', 'true'); p.setAttribute('d', ICONE[nome]); s.append(p); b.append(s);
   b.type = 'button'; b.title = titolo; b.setAttribute('aria-label', titolo); b.onclick = fai; return b;
 }
+const paese = x => x.split('.')[1] || '';   // vuoto: Amazon.it
 function scheda(p, l) {
   const li = el('li', 'riga' + (S.asin === p.asin && S.modo ? ' ora' : '') + (p.stato === 'sospeso' ? ' ferma' : '') + (l.tono === 'ok' && p.stato === 'attivo' ? ' affare' : '')), v = p.visto, tel = stretto.matches;
   li.dataset.tono = l.tono;
@@ -414,10 +418,10 @@ function scheda(p, l) {
   const testo = el('div', 'testi'), nome = el('div', 'nome', p.nome), breve = /sopra il massimo/.test(l.testo) ? 'Sopra il massimo' : l.testo; nome.title = p.nome;
   testo.append(nome); if (tel) testo.append(el('span', 'esito', l.testo)); testo.append(el('span', 'esito' + (tel ? ' breve' : ''), breve));
   const e = S.elenchi.find(x => x.id === p.elenco), come = !tel && e && e.limiti.spedizione_max === p.spedizione_max && String(e.limiti.venditori) === String(p.venditori);   // uguali alla lista: sono già scritti lì
-  const altro = [p.quantita > 1 && (p.presi ? `ordinati ${p.presi} su ${p.quantita}` : p.quantita + ' pezzi'), !come && venditori(p.venditori), !come && 'spedizione max ' + euro(p.spedizione_max), p.keepa && (p.keepa.simili ? 'articoli simili circa ' : 'di solito ') + euro(p.keepa.media),
+  const altro = [paese(p.asin) && 'Amazon.' + paese(p.asin), p.quantita > 1 && (p.presi ? `ordinati ${p.presi} su ${p.quantita}` : p.quantita + ' pezzi'), !come && venditori(p.venditori), !come && 'spedizione max ' + euro(p.spedizione_max), p.keepa && (p.keepa.simili ? 'articoli simili circa ' : 'di solito ') + euro(p.keepa.media),
     p.stato === 'attivo' && S.prioritari.includes(p.asin) && 'ogni ' + durata(S.ritmo_prioritario), p.stato === 'attivo' && v && 'visto alle ' + new Date(v.ora * 1000).toLocaleTimeString('it-IT', {hour: '2-digit', minute: '2-digit'})].filter(Boolean).join(' · ');
   if (altro) testo.append(el('span', 'limiti', altro));
-  if (p.nota && p.stato !== 'attivo') testo.append(el('div', 'nota', p.nota));
+  if (p.nota && p.stato !== 'attivo' && l.tono !== 'vivo') testo.append(el('div', 'nota', p.nota));
   li.append(testo);
 
   const ordinato = p.stato === 'acquistato' && p.totale, adesso = ordinato ? p.totale : v && v.prezzo, massimo = el('div', 'massimo'), manca = el('div', 'manca'), q = p.stato === 'attivo' ? calo(v, p) : 0;
@@ -429,6 +433,7 @@ function scheda(p, l) {
   const az = el('div', 'azioni'), dillo = (azione, altro) => () => prova(() => manda('prodotto', {azione, asin: p.asin, ...altro}));
   if (p.stato === 'attivo') {
     const s = icona('stella', 'Priorità: controlla più spesso degli altri', dillo('priorita', {valore: !p.priorita})); s.setAttribute('aria-pressed', !!p.priorita);
+    if (!S.modo) az.append(icona('solo', 'Avvia solo questo, nella modalità scelta', () => avvia(p)));
     az.append(s, icona('pausa', 'Metti in pausa', dillo('sospendi')));
   } else if (p.stato === 'sospeso') az.append(icona('riprendi', 'Riattiva', dillo('riattiva')));
   else { const b = el('button', 'parola', 'Riordina'); b.onclick = dillo('riattiva'); az.append(b); }
@@ -458,7 +463,7 @@ function lista() {
   if (o === 'nome') quali.sort((a, b) => a.nome.localeCompare(b.nome, 'it')); else if (o) quali.sort((a, b) => distacco(a) - distacco(b) || 0);
   $('#quanti').textContent = !S.prodotti.length ? '' : quali.length === S.prodotti.length ? quali.length : quali.length + ' di ' + S.prodotti.length;
   const riga = p => {
-    const l = lettura(p), f = JSON.stringify([p, l, S.asin === p.asin && S.modo, S.prioritari.includes(p.asin)]), c = righe.get(p.asin);
+    const l = lettura(p), f = JSON.stringify([p, l, S.asin === p.asin && S.modo, !S.modo, S.prioritari.includes(p.asin)]), c = righe.get(p.asin);
     if (c && c.f === f) return c.li;
     const li = scheda(p, l); righe.set(p.asin, {f, li}); return li;
   };
@@ -494,7 +499,8 @@ function frase() {
   if (!S.modo) return f.replaceChildren(el('b', 'fermo', 'Fermo'), attivi ? `${attivi === 1 ? 'Un prodotto pronto' : attivi + ' prodotti pronti'} da controllare.` : 'Nessun prodotto attivo.');
   const cosa = S.modo === 'accesso' ? 'completa l\'accesso nella finestra aperta' : S.fermando ? (S.fase === 'acquisto' ? 'mi fermo appena finito questo ordine' : 'mi sto fermando')
     : {controllo: 'sto guardando un prodotto', lista: 'sto leggendo la tua lista', acquisto: S.modo === 'cassa' ? 'sono alla cassa' : 'sto comprando', password: 'Amazon chiede la password: completa la finestra aperta', attesa: 'in attesa del prossimo controllo'}[S.fase] || 'avvio il browser';
-  f.replaceChildren(el('b', '', NOMI[S.modo]), cosa[0].toUpperCase() + cosa.slice(1) + '.');
+  const uno = S.solo && S.prodotti.find(p => p.asin === S.solo);
+  f.replaceChildren(el('b', '', NOMI[S.modo]), cosa[0].toUpperCase() + cosa.slice(1) + '.' + (uno ? ` Solo «${uno.nome.slice(0, 40)}${uno.nome.length > 40 ? '…' : ''}».` : ''));
 }
 
 const durata = s => s < 60 ? s + ' secondi' : s % 60 ? `${Math.floor(s / 60)} min ${s % 60} s` : s % 3600 ? (s === 60 ? '1 minuto' : s / 60 + ' minuti') : (s === 3600 ? '1 ora' : s / 3600 + ' ore');
@@ -539,11 +545,11 @@ function elenchi() {
   for (const e of S.elenchi) {
     const r = el('li', 'elenco'), a = el('button', 'apri'), t = el('span'), m = e.limiti, miei = S.prodotti.filter(p => p.elenco === e.id), n = miei.length, senza = S.prodotti.filter(p => p.elenco === e.id && manca(p)).length;
     t.append(el('b', '', e.nome || 'Lista dei desideri'), el('small', e.errore ? 'male' : '', e.errore ? e.errore[0].toUpperCase() + e.errore.slice(1) + '.'
-      : [n === 1 ? 'un articolo' : n && n + ' articoli', m.singoli ? 'un prezzo per ogni articolo' : m.calo ? `compro a −${m.calo}%` : 'max ' + euro(m.prezzo_max), venditori(m.venditori), 'spedizione max ' + euro(m.spedizione_max),
+      : [paese(e.id) && 'Amazon.' + paese(e.id), n === 1 ? 'un articolo' : n && n + ' articoli', m.singoli ? 'un prezzo per ogni articolo' : m.calo ? `compro a −${m.calo}%` : 'max ' + euro(m.prezzo_max), venditori(m.venditori), 'spedizione max ' + euro(m.spedizione_max),
          e.acquisti_max && (e.finita ? `limite di ${e.acquisti_max === 1 ? 'un acquisto' : e.acquisti_max + ' acquisti'} raggiunto` : `acquisti ${e.ordini || 0} su ${e.acquisti_max}`),
          e.finita ? '' : e.ora ? 'letta alle ' + new Date(e.ora * 1000).toLocaleTimeString('it-IT') + (e.completa ? '' : ', non tutta') : S.modo ? 'la leggo tra poco' : 'la leggo quando premi Avvia'].filter(Boolean).join(' · ')));
     if (senza) t.append(el('small', 'attento', senza === 1 ? ' Un articolo aspetta il prezzo.' : ` ${senza} articoli aspettano il prezzo.`));
-    const conta = f => miei.filter(f).length, presi = conta(p => p.stato === 'acquistato'), guai = conta(p => ['non_pagato', 'da_verificare', 'in_corso'].includes(p.stato)), buoni = conta(p => p.stato === 'attivo' && p.visto && p.visto.ok);
+    const conta = f => miei.filter(f).length, presi = conta(p => p.stato === 'acquistato'), guai = conta(p => ['non_pagato', 'da_verificare'].includes(p.stato) || p.stato === 'in_corso' && !(S.modo && S.asin === p.asin)), buoni = conta(p => p.stato === 'attivo' && p.visto && p.visto.ok);
     if (buoni) t.append(el('small', 'ok', ` ${buoni} nei limiti.`)); if (presi) t.append(el('small', 'ok', presi === 1 ? ' Un articolo ordinato.' : ` ${presi} articoli ordinati.`));
     if (guai) t.append(el('small', 'male', guai === 1 ? ' Un ordine da controllare.' : ` ${guai} ordini da controllare.`));
     a.type = 'button'; a.append(t); a.onclick = () => apriLista(e.id); r.append(a);
@@ -587,6 +593,8 @@ function disegna() {
   $('#barra').style.width = (S.spesa_massima ? Math.min(100, S.speso / S.spesa_massima * 100) : 0) + '%';
   ritmo(); caccia(); canali(); elenchi(); lista();
   const acc = $('#d-accesso');
+  const altri = [...new Set([...S.prodotti.map(p => paese(p.asin)), ...S.elenchi.map(e => paese(e.id))].filter(Boolean))];
+  $('#da-paesi').hidden = !altri.length; $('#da-paesi').textContent = `Ho aperto una scheda per ogni paese che usi: accedi in tutte (Amazon.it, ${altri.map(x => '.' + x).join(', ')}).`;
   if (S.modo === 'accesso' && !acc.open) acc.showModal(); else if (S.modo !== 'accesso' && acc.open) acc.close();
 }
 
@@ -656,12 +664,12 @@ function apriProdotto(p, e) {
   $('#d-prodotto [value=singoli]').disabled = false;
   const v = p || e && e.limiti, regola = !v || v.venditori === 'amazon' ? '' : v.venditori === 'qualsiasi' ? '*' : v.venditori[0].toLowerCase() === 'amazon' ? 'anche' : 'nomi', conNomi = r => r === 'nomi' || r === 'anche', sel = $('#d-prodotto select[name=regola]');
   $('#dp-titolo').textContent = e ? 'Limiti della lista' : p ? 'Modifica i limiti' : 'Aggiungi'; $('#dp-ok').textContent = v ? 'Salva' : 'Aggiungi';
-  $('#dp-link').hidden = !!v; $('#dp-reale').hidden = S.modo !== 'reale';
+  $('#dp-link').hidden = $('#dp-estero').hidden = !!v; $('#dp-reale').hidden = S.modo !== 'reale';
   const tipo = $('#d-prodotto select[name=tipo]'); $('#dp-tipo').hidden = !!p;
   tipo.onchange = () => { const c = !p && tipo.value === 'calo', s = !p && tipo.value === 'singoli'; $('#dp-calo').hidden = !c; $('#dp-euro').hidden = c || s; $('#dp-singoli').hidden = !s; };
   const link = $('#d-prodotto textarea'); link.oninput = () => { const l = /wishlist/i.test(link.value), o = tipo.querySelector('[value=singoli]'); $('#dp-acquisti').hidden = !l; o.hidden = o.disabled = !l; if (!l && tipo.selectedIndex < 0 || !l && tipo.value === 'singoli') { tipo.value = 'euro'; tipo.onchange(); } };
   sel.onchange = () => { $('#dp-nomi').hidden = !conNomi(sel.value); };
-  apri('#d-prodotto', {link: e ? 'https://www.amazon.it/hz/wishlist/ls/' + e.id : '', tipo: e && e.limiti.singoli ? 'singoli' : e && e.limiti.calo ? 'calo' : 'euro', acquisti_max: e ? e.acquisti_max || '' : '1', calo: e && e.limiti.calo || '50', prezzo_max: v && v.prezzo_max ? cifra(v.prezzo_max) : '', spedizione_max: v ? cifra(v.spedizione_max) : '0', quantita: String(v ? v.quantita : 1), regola, nomi: conNomi(regola) ? v.venditori.slice(regola === 'anche' ? 1 : 0).join(', ') : ''},
+  apri('#d-prodotto', {link: e ? `https://www.amazon.${paese(e.id) || 'it'}/hz/wishlist/ls/${e.id.split('.')[0]}` : '', tipo: e && e.limiti.singoli ? 'singoli' : e && e.limiti.calo ? 'calo' : 'euro', acquisti_max: e ? e.acquisti_max || '' : '1', calo: e && e.limiti.calo || '50', prezzo_max: v && v.prezzo_max ? cifra(v.prezzo_max) : '', spedizione_max: v ? cifra(v.spedizione_max) : '0', quantita: String(v ? v.quantita : 1), regola, nomi: conNomi(regola) ? v.venditori.slice(regola === 'anche' ? 1 : 0).join(', ') : ''},
     async d => { if (conNomi(d.regola) && !d.nomi.trim()) throw new Error('Scrivi almeno un venditore.');
       const r = await manda('prodotto', {azione: p ? 'modifica' : 'aggiungi', asin: p?.asin, link: d.link, acquisti_max: d.acquisti_max, singoli: !p && d.tipo === 'singoli', calo: !p && d.tipo === 'calo' ? d.calo || '-' : '', prezzo_max: d.prezzo_max, spedizione_max: d.spedizione_max, quantita: d.quantita, venditori: d.regola === 'nomi' ? d.nomi : d.regola === 'anche' ? 'Amazon, ' + d.nomi : d.regola});
       if (r.saltati) avvisa(`Aggiunti ${r.aggiunti} prodotti, saltati ${r.saltati}: già in lista o link non riconosciuti.`); });
@@ -697,16 +705,16 @@ $('#dk-collega').onclick = async ev => { const b = ev.currentTarget, err = $('#d
   try { await manda('keepa_chiave', {azione: S.keepa.chiave ? 'dimentica' : 'salva'}); err.textContent = ''; } catch (x) { err.textContent = x.message; } b.disabled = false; };
 $('#d-accesso').addEventListener('cancel', e => e.preventDefault());
 $('#d-accesso form').onsubmit = e => { e.preventDefault(); prova(() => manda('accesso_fatto')); };
-$('#via').onclick = () => {
-  if (!S) return;
-  if (S.modo) return prova(() => manda('ferma'));
+$('#via').onclick = () => { if (S) S.modo ? prova(() => manda('ferma')) : avvia(); };
+function avvia(p) {   // senza prodotto: tutti
+  const solo = p ? p.asin : '';
   const modo = $('#modi input:checked').value, attivi = S.prodotti.filter(p => p.stato === 'attivo');
-  if (!attivi.length && !((caccio() || S.elenchi.length) && modo !== 'cassa')) return avvisa('Nessun prodotto attivo: aggiungine uno o riattivalo.', true);
-  if (modo === 'prova') return prova(() => manda('avvia', {modo}));
-  if (modo === 'cassa') return apri('#d-cassa', {spesa: cifra(S.spesa_massima || ''), spento: false}, (d, f) => manda('avvia', {modo, spesa: d.spesa, un_clic_spento: f.elements.spento.checked}));
+  if (!solo && !attivi.length && !((caccio() || S.elenchi.length) && modo !== 'cassa')) return avvisa('Nessun prodotto attivo: aggiungine uno o riattivalo.', true);
+  if (modo === 'prova') return prova(() => manda('avvia', {modo, solo}));
+  if (modo === 'cassa') return apri('#d-cassa', {spesa: cifra(S.spesa_massima || ''), spento: false}, (d, f) => manda('avvia', {modo, solo, spesa: d.spesa, un_clic_spento: f.elements.spento.checked}));
   if (S.spesa_massima <= S.speso) return limiti('Prima imposta una spesa massima più alta di quanto già ordinato: ' + euro(S.speso) + '.');
-  prova(() => manda('avvia', {modo}));
-};
+  prova(() => manda('avvia', {modo, solo}));
+}
 
 /* ---------- telefono: schede ---------- */
 const altezze = {};

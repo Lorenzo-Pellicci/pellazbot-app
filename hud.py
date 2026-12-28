@@ -37,7 +37,7 @@ AVVIO = secrets.token_hex(4)
 EVENTI: deque = deque(maxlen=300)
 _numero = 0
 _lavoro = threading.Lock()      # un solo lavoro alla volta: monitoraggio, prova o accesso
-MODO = {"modo": ""}             # "" | prova | cassa | reale | accesso
+MODO = {"modo": "", "solo": ""}             # "" | prova | cassa | reale | accesso
 ACCESSO_FATTO = threading.Event()
 
 
@@ -60,13 +60,13 @@ def storico() -> None:
                 EVENTI[-1].update(ora=m.group(1), tipo="vecchio")
 
 
-def esegui(modo: str, funzione) -> None:
+def esegui(modo: str, funzione, solo: str = "") -> None:
     """Fa partire un lavoro in secondo piano. ValueError se ce n'è già uno."""
     if not _lavoro.acquire(blocking=False):
         raise ValueError("C'è già un'attività in corso: prima fermala.")
     a.FERMA.clear()
     ACCESSO_FATTO.clear()
-    MODO["modo"] = modo
+    MODO.update(modo=modo, solo=solo)
 
     def corri():
         try:
@@ -75,7 +75,7 @@ def esegui(modo: str, funzione) -> None:
             a.registra(f"Errore: {(str(e) or type(e).__name__).splitlines()[0][:200]}")
         finally:
             a.STATO.update(fase="fermo", asin="", prossimo=0.0)
-            MODO["modo"] = ""
+            MODO.update(modo="", solo="")
             _lavoro.release()
     threading.Thread(target=corri, daemon=True).start()
 
@@ -83,7 +83,7 @@ def esegui(modo: str, funzione) -> None:
 def stato(da: int) -> dict:
     with a.SERRATURA:
         conf = a.leggi()
-        return {"avvio": AVVIO, "ora": time.time(), "modo": MODO["modo"], **a.STATO, "fermando": bool(MODO["modo"]) and a.FERMA.is_set(),
+        return {"avvio": AVVIO, "ora": time.time(), **MODO, **a.STATO, "fermando": bool(MODO["modo"]) and a.FERMA.is_set(),
                 "intervallo": max(a.INTERVALLO_MIN, conf["intervallo"]), "spesa_massima": conf["spesa_massima_totale"],
                 "speso": a.speso(conf), "automatico": a.password_salvata(),
                 "keepa": {**{x: v for x, v in a.conf_keepa().items() if x not in ("visti", "ordini")}, **keepa.STATO,
@@ -100,6 +100,15 @@ def avvia(d: dict) -> None:
     modo, conf = d.get("modo"), a.leggi()
     if modo not in ("prova", "cassa", "reale"):
         raise ValueError("Modalità sconosciuta.")
+    solo = str(d.get("solo") or "")
+    if solo:
+        p = next((p for p in conf["prodotti"] if p["asin"] == solo), None)
+        if not p or p["stato"] != "attivo":
+            raise ValueError("Questo prodotto non è attivo: prima riattivalo.")
+        if a.senza_prezzo(p):
+            raise ValueError("Prima scrivi il prezzo massimo di questo articolo.")
+        if modo != "cassa" and a.lista_chiusa(conf, p):
+            raise ValueError("La sua lista ha già raggiunto il limite di acquisti.")
     if not any(p["stato"] == "attivo" and not a.senza_prezzo(p) for p in conf["prodotti"]) and not (modo != "cassa" and (a.conf_keepa()["acceso"] or a.conf_keepa()["cerca_acceso"] or conf.get("elenchi"))):
         raise ValueError("Nessun prodotto attivo: aggiungine uno o riattivalo.")
     if modo == "cassa" and d.get("un_clic_spento") is not True:
@@ -113,7 +122,7 @@ def avvia(d: dict) -> None:
         with a.SERRATURA:
             conf["spesa_massima_totale"] = spesa
             a.salva(conf)
-    esegui(modo, a.monitora_cassa if modo == "cassa" else lambda: a.monitora(modo))
+    esegui(modo, lambda: a.monitora_cassa(solo) if modo == "cassa" else a.monitora(modo, solo), solo)
 
 
 def aggiungi(d: dict) -> dict:
