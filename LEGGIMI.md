@@ -28,6 +28,9 @@ Se resta acceso a lungo, un avviso dice quando ce n'è una: spegnilo e riaprilo.
    Puoi incollare anche il link di una **Lista dei desideri** condivisa: vedi sotto.
    Il venditore può essere solo Amazon, Amazon e altri negozi che scrivi tu, solo quei negozi, oppure chiunque. Copia il nome
    del negozio dalla pagina del prodotto: deve essere identico.
+   **Pezzi, al massimo**: se ne chiedi 5 e Amazon ne offre uno, compra quello e continua a cercare gli altri. Sono ordini separati: la
+   spedizione può ripetersi, e se c'è un limite per cliente Amazon può annullare quelli dopo il primo. Se Amazon segnala un ordine
+   uguale a uno recente, il bot si ferma e ti avvisa.
 3. Scegli la modalità e premi **Avvia**:
    - **Prova**: controlla e avvisa soltanto.
    - **Fino alla cassa**: un giro solo, legge il totale e non ordina.
@@ -69,6 +72,8 @@ l'indirizzo da aprire sul telefono. Da Safari: Condividi > Aggiungi alla scherma
 
 È il modo più veloce per seguire tanti articoli: una pagina sola li mostra tutti con il prezzo, invece di aprirli uno per uno.
 Su Amazon apri la lista, scegli Invita > Solo visualizzazione, copia il link e incollalo in **Aggiungi**. Fino a 3 liste, 200 articoli l'una.
+
+Nell'HUD ogni lista è chiusa: cliccala per vedere i suoi articoli. Sotto restano i prodotti singoli. Cercando o filtrando si apre da sola.
 
 Per dare **un prezzo diverso a ogni articolo**, in «Compra quando» scegli «Lista: un prezzo diverso per ogni articolo», premi Avvia per farla
 leggere, poi apri **Prezzi** accanto alla lista. Un articolo senza prezzo non viene mai comprato, neanche se lo aggiungi dopo. Il pulsante

@@ -79,8 +79,12 @@ body:not([data-modo=""]) #via{background:var(--fondo);color:var(--testo);border-
 
 /* prodotti: una tabella */
 #prodotti{display:flex;flex-direction:column;padding:14px 20px 0;container:prodotti/inline-size}
-.elenco{display:flex;align-items:center;gap:2px;border:1px solid var(--linea);border-radius:7px;padding:7px 6px 7px 13px;margin-top:12px}
-.elenco div{flex:1;min-width:0} .elenco b{font-weight:600;overflow-wrap:anywhere;margin-right:10px} .elenco small{color:var(--fioco);font-size:13.5px} .elenco small.male{color:var(--male);font-weight:600}
+.elenco{display:flex;align-items:center;gap:2px;border-bottom:1px solid var(--linea);background:var(--piano);padding:9px 20px 9px 8px;position:sticky;top:0;z-index:1}
+.elenco .apri{display:flex;align-items:center;gap:8px;flex:1;min-width:0;border:0;background:none;padding:4px 6px;text-align:left;font-weight:400;border-radius:6px} .elenco .apri:hover b{color:var(--azione)}
+.elenco .apri::before{content:"";flex:none;width:8px;height:8px;margin:0 6px 0 5px;border:solid var(--fioco);border-width:0 2px 2px 0;transform:rotate(-45deg);transition:transform .15s} .elenco .apri[aria-expanded=true]::before{transform:rotate(45deg)}
+.elenco small.ok{color:var(--ok);font-weight:600} #lista .singoli{padding:16px 20px 7px;font-weight:600;border-bottom:1px solid var(--linea)}
+@media (prefers-reduced-motion:reduce){.elenco .apri::before{transition:none}}
+.elenco .apri span{flex:1;min-width:0} .elenco b{font-weight:600;overflow-wrap:anywhere;margin-right:10px} .elenco small{color:var(--fioco);font-size:13.5px} .elenco small.male{color:var(--male);font-weight:600}
 #filtri{display:flex;gap:8px;margin-top:10px} #filtri input{flex:1;min-width:0}
 :is(#filtri,#ritmo) :is(input,select):hover{border-color:var(--fioco)}
 ::placeholder{color:var(--fioco);opacity:1}
@@ -169,7 +173,7 @@ nav,#b-ferma,#conto h2,#conto p,.breve{display:none} header #conto{display:flex}
   nav button[aria-current=page]{color:var(--azione);font-weight:650} nav button[aria-current=page]::before{content:"";position:absolute;top:-1px;width:48px;height:2px;background:var(--azione)}
   nav button.nuovo::after{content:"";position:absolute;top:8px;left:calc(50% + 10px);width:10px;height:10px;border-radius:50%;background:var(--male);border:2px solid var(--fondo)}
   #prodotti,#diario{padding:14px 16px 20px;border:0} #lista,#registro{overflow:visible;margin-inline:-16px;padding-inline:0} #registro{font-size:14.5px;padding-inline:16px} #registro li{grid-template-columns:64px minmax(0,1fr)}
-  .elenco b{display:block}
+  .elenco{position:static;padding:9px 10px 9px 6px} .elenco b{display:block} .elenco .apri{min-height:44px}
   #filtri{display:grid;grid-template-columns:1fr 1fr;margin-top:12px} #filtri input{grid-column:1/-1} #filtri :is(input,select){min-width:0;min-height:44px}
   .riga{grid-template-columns:46px minmax(0,1fr) auto;grid-template-areas:"f t a" "f t m" "z z z";column-gap:12px;padding:11px 16px;cursor:pointer} .foto{width:46px;height:46px;align-self:start}
   .riga:hover:not(.affare,.ora){background:none} .adesso{font-size:17px;align-self:start} .massimo{font-size:13px}
@@ -230,7 +234,6 @@ nav,#b-ferma,#conto h2,#conto p,.breve{display:none} header #conto{display:flex}
 
   <section id="prodotti" aria-label="Prodotti">
     <div class="testa"><h2>Prodotti<small id="quanti"></small></h2><button id="b-aggiungi" class="pieno">Aggiungi</button></div>
-    <div id="elenchi"></div>
     <div id="filtri" hidden>
       <input id="cerca" type="search" placeholder="Cerca per nome" aria-label="Cerca per nome" autocomplete="off">
       <select id="mostra" aria-label="Quali prodotti mostrare"><option value="">Tutti<option value="attivo">Da comprare<option value="vendita">In vendita ora<option value="sospeso">In pausa<option value="ordine">Ordinati</select>
@@ -256,7 +259,7 @@ nav,#b-ferma,#conto h2,#conto p,.breve{display:none} header #conto{display:flex}
     <label class="campo">Spedizione massima, €<input name="spedizione_max" inputmode="decimal" autocomplete="off"></label>
   </div>
   <div class="due">
-    <label class="campo">Quantità<select name="quantita"><option>1<option>2<option>3<option>4<option>5</select></label>
+    <label class="campo">Pezzi, al massimo<select name="quantita"><option>1<option>2<option>3<option>4<option>5</select></label>
     <label class="campo">Venditore<select name="regola"><option value="">Solo Amazon<option value="anche">Amazon e questi…<option value="nomi">Solo questi…<option value="*">Chiunque</select></label>
   </div>
   <p id="dp-singoli" hidden>I prezzi li scrivi dopo, con il pulsante <b>Prezzi</b> della lista. Un articolo senza prezzo non viene mai comprato.</p>
@@ -411,14 +414,14 @@ function scheda(p, l) {
   const testo = el('div', 'testi'), nome = el('div', 'nome', p.nome), breve = /sopra il massimo/.test(l.testo) ? 'Sopra il massimo' : l.testo; nome.title = p.nome;
   testo.append(nome); if (tel) testo.append(el('span', 'esito', l.testo)); testo.append(el('span', 'esito' + (tel ? ' breve' : ''), breve));
   const e = S.elenchi.find(x => x.id === p.elenco), come = !tel && e && e.limiti.spedizione_max === p.spedizione_max && String(e.limiti.venditori) === String(p.venditori);   // uguali alla lista: sono già scritti lì
-  const altro = [p.quantita > 1 && p.quantita + ' pezzi', !come && venditori(p.venditori), !come && 'spedizione max ' + euro(p.spedizione_max), p.keepa && (p.keepa.simili ? 'articoli simili circa ' : 'di solito ') + euro(p.keepa.media),
+  const altro = [p.quantita > 1 && (p.presi ? `ordinati ${p.presi} su ${p.quantita}` : p.quantita + ' pezzi'), !come && venditori(p.venditori), !come && 'spedizione max ' + euro(p.spedizione_max), p.keepa && (p.keepa.simili ? 'articoli simili circa ' : 'di solito ') + euro(p.keepa.media),
     p.stato === 'attivo' && S.prioritari.includes(p.asin) && 'ogni ' + durata(S.ritmo_prioritario), p.stato === 'attivo' && v && 'visto alle ' + new Date(v.ora * 1000).toLocaleTimeString('it-IT', {hour: '2-digit', minute: '2-digit'})].filter(Boolean).join(' · ');
   if (altro) testo.append(el('span', 'limiti', altro));
   if (p.nota && p.stato !== 'attivo') testo.append(el('div', 'nota', p.nota));
   li.append(testo);
 
   const ordinato = p.stato === 'acquistato' && p.totale, adesso = ordinato ? p.totale : v && v.prezzo, massimo = el('div', 'massimo'), manca = el('div', 'manca'), q = p.stato === 'attivo' ? calo(v, p) : 0;
-  massimo.append(el('span', '', p.prezzo_max ? 'max ' : p.calo ? 'compro ' : ''), p.prezzo_max ? euro(p.prezzo_max) : p.calo ? `a −${p.calo}%` : 'max ?'); if (p.base) massimo.append(el('small', '', `−${p.calo}%`));
+  massimo.append(el('span', '', p.prezzo_max ? 'max ' : p.calo ? 'compro ' : ''), p.prezzo_max ? euro(p.prezzo_max) : p.calo ? `a −${p.calo}%` : 'max ?'); if (p.base && p.calo) massimo.append(el('small', '', `−${p.calo}%`));
   if (q) { const b = el('div', 'barra'), i = el('i'); i.style.width = (1 - q) * 100 + '%'; b.append(i); manca.append(Math.max(1, Math.round(q * 100)) + '%', b); manca.classList.toggle('vicino', q <= .1); }
   else if (li.classList.contains('affare')) manca.textContent = 'nei limiti';
   li.append(el('div', 'adesso', adesso ? euro(adesso) : ''), massimo, manca);
@@ -454,13 +457,20 @@ function lista() {
   let quali = S.prodotti.filter(p => (!cerca || p.nome.toLowerCase().includes(cerca)) && (!m || p.stato === m || m === 'ordine' && ORDINE.includes(p.stato) || m === 'vendita' && p.stato === 'attivo' && p.visto && p.visto.vendibile));
   if (o === 'nome') quali.sort((a, b) => a.nome.localeCompare(b.nome, 'it')); else if (o) quali.sort((a, b) => distacco(a) - distacco(b) || 0);
   $('#quanti').textContent = !S.prodotti.length ? '' : quali.length === S.prodotti.length ? quali.length : quali.length + ' di ' + S.prodotti.length;
-  const nodi = quali.map(p => {
+  const riga = p => {
     const l = lettura(p), f = JSON.stringify([p, l, S.asin === p.asin && S.modo, S.prioritari.includes(p.asin)]), c = righe.get(p.asin);
     if (c && c.f === f) return c.li;
     const li = scheda(p, l); righe.set(p.asin, {f, li}); return li;
-  });
+  };
+  const filtro = !!(cerca || m), nodi = [];   // prima le liste, chiuse o aperte, poi i prodotti singoli; cercando si apre tutto
+  for (const e of S.elenchi) {
+    const suoi = quali.filter(p => p.elenco === e.id), testa = testeE.get(e.id), si = filtro || apertiE.has(e.id); if (filtro && !suoi.length) continue;
+    testa.querySelector('.apri').setAttribute('aria-expanded', si); nodi.push(testa); if (si) nodi.push(...suoi.map(riga));
+  }
+  const singoli = quali.filter(p => !testeE.has(p.elenco)); if (singoli.length && S.elenchi.length) nodi.push(titoloSingoli);
+  nodi.push(...singoli.map(riga));
   for (const a of righe.keys()) if (!S.prodotti.some(p => p.asin === a)) righe.delete(a);
-  $('#colonne').hidden = !nodi.length;
+  $('#colonne').hidden = !nodi.some(n => n.classList.contains('riga'));
   if (!nodi.length) {
     const chiave = S.prodotti.length ? 'filtro' : 'zero'; if (ul.dataset.vuoto === chiave) return; ul.dataset.vuoto = chiave;
     const v = el('li', 'vuoto');
@@ -519,21 +529,30 @@ function canali() {
 }
 
 const manca = p => p.stato === 'attivo' && !p.prezzo_max && !p.calo;   // articolo di lista a cui va scritto il massimo
-let firmaE = '';
+let firmaE = ''; const testeE = new Map(), titoloSingoli = el('li', 'singoli', 'Prodotti singoli');
+const apertiE = new Set((() => { try { return JSON.parse(localStorage.listeAperte || '[]'); } catch { return []; } })());
+function apriLista(id) { apertiE[apertiE.has(id) ? 'delete' : 'add'](id); try { localStorage.listeAperte = JSON.stringify([...apertiE]); } catch {} lista(); }
 function elenchi() {
-  const f = JSON.stringify([S.elenchi, !!S.modo, S.prodotti.filter(p => p.elenco).map(p => [p.elenco, manca(p)])]); if (f === firmaE) return; firmaE = f;
-  $('#elenchi').replaceChildren(...S.elenchi.map(e => {
-    const r = el('div', 'elenco'), t = el('div'), m = e.limiti, n = S.prodotti.filter(p => p.elenco === e.id).length, senza = S.prodotti.filter(p => p.elenco === e.id && manca(p)).length;
+  const f = JSON.stringify([S.elenchi, !!S.modo, S.prodotti.filter(p => p.elenco).map(p => [p.elenco, manca(p), p.stato, !!(p.visto && p.visto.ok)])]); if (f === firmaE) return; firmaE = f;
+  const attivo = document.activeElement, fuoco = attivo && attivo.closest('.elenco') && [...testeE].find(([, x]) => x.contains(attivo))?.[0], quale = fuoco && [...testeE.get(fuoco).querySelectorAll('button')].indexOf(attivo);
+  testeE.clear();
+  for (const e of S.elenchi) {
+    const r = el('li', 'elenco'), a = el('button', 'apri'), t = el('span'), m = e.limiti, miei = S.prodotti.filter(p => p.elenco === e.id), n = miei.length, senza = S.prodotti.filter(p => p.elenco === e.id && manca(p)).length;
     t.append(el('b', '', e.nome || 'Lista dei desideri'), el('small', e.errore ? 'male' : '', e.errore ? e.errore[0].toUpperCase() + e.errore.slice(1) + '.'
       : [n === 1 ? 'un articolo' : n && n + ' articoli', m.singoli ? 'un prezzo per ogni articolo' : m.calo ? `compro a −${m.calo}%` : 'max ' + euro(m.prezzo_max), venditori(m.venditori), 'spedizione max ' + euro(m.spedizione_max),
          e.acquisti_max && (e.finita ? `limite di ${e.acquisti_max === 1 ? 'un acquisto' : e.acquisti_max + ' acquisti'} raggiunto` : `acquisti ${e.ordini || 0} su ${e.acquisti_max}`),
          e.finita ? '' : e.ora ? 'letta alle ' + new Date(e.ora * 1000).toLocaleTimeString('it-IT') + (e.completa ? '' : ', non tutta') : S.modo ? 'la leggo tra poco' : 'la leggo quando premi Avvia'].filter(Boolean).join(' · ')));
     if (senza) t.append(el('small', 'attento', senza === 1 ? ' Un articolo aspetta il prezzo.' : ` ${senza} articoli aspettano il prezzo.`));
-    if (n) { const b = el('button', 'prezzi', 'Prezzi'); b.onclick = () => apriPrezzi(e); t.after(b); r.append(t, b); } else r.append(t);
+    const conta = f => miei.filter(f).length, presi = conta(p => p.stato === 'acquistato'), guai = conta(p => ['non_pagato', 'da_verificare', 'in_corso'].includes(p.stato)), buoni = conta(p => p.stato === 'attivo' && p.visto && p.visto.ok);
+    if (buoni) t.append(el('small', 'ok', ` ${buoni} nei limiti.`)); if (presi) t.append(el('small', 'ok', presi === 1 ? ' Un articolo ordinato.' : ` ${presi} articoli ordinati.`));
+    if (guai) t.append(el('small', 'male', guai === 1 ? ' Un ordine da controllare.' : ` ${guai} ordini da controllare.`));
+    a.type = 'button'; a.append(t); a.onclick = () => apriLista(e.id); r.append(a);
+    if (n) { const b = el('button', 'prezzi', 'Prezzi'); b.onclick = () => apriPrezzi(e); r.append(b); }
     r.append(icona('matita', 'Modifica i limiti della lista', () => apriProdotto(null, e)), icona('cestino', 'Scollega la lista', () => chiedi({titolo: 'Scollegare la lista?', ok: 'Scollega',
       testo: 'Tolgo anche i suoi articoli, tranne quelli già ordinati. La lista su Amazon non cambia.', fai: () => manda('elenco', {azione: 'scollega', id: e.id})})));
-    return r;
-  }));
+    testeE.set(e.id, r);
+  }
+  if (fuoco && testeE.has(fuoco)) queueMicrotask(() => testeE.get(fuoco).querySelectorAll('button')[quale]?.focus());
 }
 
 const caccio = () => S.keepa.acceso || S.keepa.cerca_acceso;

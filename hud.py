@@ -186,7 +186,7 @@ def prodotto(d: dict) -> dict | None:
                 raise ValueError("Il prodotto non è attivo.")
             p["stato"], p["nota"] = "sospeso", "Messo in pausa da te."
         elif azione == "riattiva":
-            if a.completata(a.elenco_di(conf, p)):
+            if a.lista_chiusa(conf, p) or p["stato"] in a.ORDINATI and a.completata(a.elenco_di(conf, p)):
                 raise ValueError("La sua lista ha già raggiunto il limite di acquisti: prima alzalo, con la matita della lista.")
             a.riattiva(p)
         elif azione == "priorita":
@@ -201,6 +201,8 @@ def prodotto(d: dict) -> dict | None:
                 raise ValueError("Il prezzo massimo deve essere maggiore di zero.")
             if not q.isdigit() or not 1 <= int(q) <= 5:
                 raise ValueError("Quantità da 1 a 5.")
+            if p["stato"] not in a.ORDINATI and int(q) <= p.get("presi", 0):
+                raise ValueError(f"Ne hai già ordinati {p['presi']}: scegli un numero più alto, oppure rimuovi il prodotto.")
             if pmax != p["prezzo_max"]:  # un massimo scritto a mano sostituisce il calo in percentuale
                 p.pop("calo", None)
                 p.pop("base", None)

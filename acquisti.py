@@ -463,9 +463,19 @@ def completata(e: dict | None) -> bool:
     return bool(e and e.get("acquisti_max")) and e.get("ordini", 0) >= e["acquisti_max"]
 
 
+def lista_chiusa(conf: dict, p: dict) -> bool:
+    """La sua lista ha raggiunto il limite di acquisti. Un articolo iniziato, con pezzi ancora da prendere, si completa lo stesso."""
+    return completata(elenco_di(conf, p)) and not p.get("presi")
+
+
+def mancanti(p: dict) -> int:
+    return max(0, p.get("quantita", 1) - p.get("presi", 0))
+
+
 def riattiva(p: dict) -> None:
     """Permette un nuovo ordine. Quelli già fatti continuano a contare nella spesa massima."""
     if p["stato"] in ORDINATI:
+        p.pop("presi", None)  # si riparte da tutti i pezzi
         p["gia_speso"] = round(p.get("gia_speso", 0) + (p.get("totale") or 0), 2)
     p["totale"], p["stato"], p["nota"] = 0, "attivo", ""
     p.pop("di_passaggio", None)
@@ -733,15 +743,21 @@ def confermato(page) -> bool:
     return False
 
 
-def imposta_quantita(page, n: int) -> bool:
-    if n == 1 and (not page.locator("#quantity").count() or page.locator("#quantity").first.input_value() == "1"):
-        return True
+def imposta_quantita(page, n: int) -> int:
+    """Sceglie n pezzi o, se Amazon ne offre meno, quanti ce ne sono. Restituisce quanti ne ha scelti, 0 se non ci riesce."""
+    menu = page.locator("#quantity").first
     try:
+        if not page.locator("#quantity").count():
+            return 1  # senza menu si compra un pezzo alla volta
+        offerti = [int(v) for v in menu.locator("option").evaluate_all("o => o.filter(x => !x.disabled).map(x => x.value.trim())") if v.isdigit()]
+        n = max((v for v in offerti if 1 <= v <= n), default=0)
+        if not n or menu.input_value() == str(n):
+            return n
         page.select_option("#quantity", str(n), timeout=5000, force=True)
         page.wait_for_timeout(1500)
-        return page.locator("#quantity").first.input_value() == str(n)
+        return n if menu.input_value() == str(n) else 0
     except PWError:
-        return False
+        return 0
 
 
 def nel_carrello(page) -> int | None:
@@ -791,7 +807,7 @@ def compra(page, conf: dict, p: dict, reale: bool, visibile: bool = False) -> st
         """Segna l'acquisto in corso, se nel frattempo non l'hai fermato, messo in pausa o rimosso."""
         with SERRATURA:
             if (FERMA.is_set() or p["stato"] != "attivo" or not any(q is p for q in conf["prodotti"])
-                    or reale and completata(elenco_di(conf, p))):
+                    or reale and lista_chiusa(conf, p)):
                 registra(f"{p['nome'][:60]}: fermato, in pausa o rimosso. Niente ordine.")
                 return False
             STATO["fase"] = "acquisto"
@@ -801,8 +817,12 @@ def compra(page, conf: dict, p: dict, reale: bool, visibile: bool = False) -> st
             return True
 
     partenza = time.time()
-    if not imposta_quantita(page, p.get("quantita", 1)):
-        return chiudi("sospeso", "sospeso", f"Non posso scegliere la quantità {p.get('quantita', 1)}: niente ordine.")
+    chiesti = mancanti(p)
+    pezzi = imposta_quantita(page, chiesti) if chiesti else 0
+    if not pezzi:
+        return chiudi("sospeso", "sospeso", "Non riesco a scegliere la quantità: niente ordine." if chiesti else "Hai già ordinato tutti i pezzi richiesti: niente ordine.")
+    if pezzi < chiesti:
+        registra(f"{p['nome'][:60]}: ne servono {chiesti}, Amazon ne offre {pezzi} per volta. Prendo {'quello' if pezzi == 1 else 'quelli'}.")
     pag = page.evaluate(LEGGI_PAGINA)
     ok, motivo = valuta(p, pag)
     if not ok:
@@ -814,7 +834,7 @@ def compra(page, conf: dict, p: dict, reale: bool, visibile: bool = False) -> st
     if pag["subito"]:
         page.locator("#buy-now-button").locator("visible=true").first.click(no_wait_after=True)
     else:
-        fermo = passa_dal_carrello(page, p.get("quantita", 1))
+        fermo = passa_dal_carrello(page, pezzi)
         if fermo:
             return chiudi("sospeso", "sospeso", fermo)
 
@@ -853,7 +873,7 @@ def compra(page, conf: dict, p: dict, reale: bool, visibile: bool = False) -> st
     tot = totale_stabile(fr)
     if tot is None:
         return chiudi("sospeso", "sospeso", "Non riesco a leggere il totale alla cassa: niente ordine. Ho salvato foto e struttura in dati/ultima_cassa.")
-    articoli, sped = prezzo(pag["prezzo"]) * p.get("quantita", 1), p.get("spedizione_max", 0)
+    articoli, sped = prezzo(pag["prezzo"]) * pezzi, p.get("spedizione_max", 0)
     if tot > articoli + sped + 0.001:
         return chiudi("sospeso", "sospeso", f"Totale alla cassa {euro(tot)}: sono {euro(tot - articoli)} in più del prezzo, "
                                             f"e hai accettato al massimo {euro(sped)} di spedizione. Niente ordine.")
@@ -864,7 +884,7 @@ def compra(page, conf: dict, p: dict, reale: bool, visibile: bool = False) -> st
 
     with SERRATURA:
         p["totale"], p["quando"] = tot, time.strftime("%Y-%m-%d %H:%M")
-        e = elenco_di(conf, p)
+        e = elenco_di(conf, p) if not p.get("presi") else None  # più ordini per i pezzi dello stesso articolo contano come un acquisto
         if e:
             e["ordini"] = e.get("ordini", 0) + 1
         salva(conf)
@@ -882,7 +902,13 @@ def compra(page, conf: dict, p: dict, reale: bool, visibile: bool = False) -> st
             return chiudi("non_pagato", "non_pagato", f"PAGAMENTO RIFIUTATO dalla banca ({euro(tot)}). Amazon ha creato l'ordine ma non lo spedisce "
                           "finché non lo paghi: completalo da «I miei ordini». Non riprovo da solo.")
         if confermato(page):
-            return chiudi("acquistato", "acquistato", f"ORDINATO per {euro(tot)}. Controlla «I miei ordini».")
+            with SERRATURA:
+                p["presi"], resta = p.get("presi", 0) + pezzi, mancanti(p) - pezzi
+                if resta > 0:  # il prossimo ordine parte da zero, ma questo resta nella spesa
+                    p["gia_speso"], p["totale"] = round(p.get("gia_speso", 0) + tot, 2), 0
+            quanti = "ORDINATO" if p.get("quantita", 1) == 1 else f"ORDINATI {p['presi']} pezzi su {p['quantita']}"
+            return chiudi("attivo" if resta > 0 else "acquistato", "acquistato", f"{quanti} per {euro(tot)}. Controlla «I miei ordini»."
+                          + (f" Continuo a cercare {'l’ultimo' if resta == 1 else f'gli altri {resta}'}." if resta > 0 else ""))
         if not avvisato and time.time() > inizio + AVVISO_DOPO:
             avvisato = True
             registra("Ordine inviato, conferma non ancora vista.")
@@ -995,6 +1021,8 @@ def prioritari(conf: dict) -> list[str]:
 
 def seguito(conf: dict, p: dict) -> bool:
     """Vero se una lista letta da poco tiene già d'occhio il prezzo di questo prodotto."""
+    if p.get("presi"):
+        return False  # mancano dei pezzi: guardo la pagina al ritmo normale
     l = LISTE.get(p.get("elenco", ""), {})
     return p["asin"] in l.get("prezzi", {}) and time.time() - l["ora"] < max(300, 3 * conf["intervallo"])
 
@@ -1238,7 +1266,7 @@ def _monitora(modo: str) -> str:
             v["scritto"] = 0  # nuova sessione: riscrive l'esito di tutti
         try:
             while True:
-                attivi = [p for p in conf["prodotti"] if p["stato"] == "attivo" and not senza_prezzo(p) and not completata(elenco_di(conf, p))]
+                attivi = [p for p in conf["prodotti"] if p["stato"] == "attivo" and not senza_prezzo(p) and not lista_chiusa(conf, p)]
                 if not attivi and not caccia.accesa() and all(completata(e) for e in conf.get("elenchi", [])):
                     registra("Acquisti delle liste completati: mi fermo." if conf.get("elenchi") else "Nessun prodotto attivo: mi fermo.")
                     return ""
@@ -1365,6 +1393,8 @@ def collega_elenco(codice_lista: str, regole: dict, acquisti_max: int = 0) -> No
                 if mio:
                     p.pop("calo", None)
                     p["prezzo_max"] = mio
+                if p.get("presi") and not mancanti(p):
+                    p["stato"], p["nota"] = "acquistato", "Pezzi richiesti già ordinati."
                 if base and p.get("calo"):
                     p.update(base=base, prezzo_max=round(base * (1 - p["calo"] / 100), 2))
         salva(conf)
