@@ -43,7 +43,7 @@ INTERVALLO_MAX = 86400
 INTERVALLO_PRIORITARIO = 15
 MAX_PRIORITARI = 2
 MAX_CALDI = 3              # prodotti insieme nella corsia veloce, oltre ai prioritari
-MAX_TENTATIVI = 5          # acquisti sfumati prima di mettere in pausa il prodotto
+RIPROVA_LENTA = 60         # finita la corsia veloce, secondi tra due tentativi su un prodotto che risulta disponibile ma sfuma sempre
 PAUSA_TRA_PRODOTTI = 2     # secondi tra un controllo e il successivo, qualunque sia il prodotto
 ATTESA_CASSA = 45          # secondi per riconoscere la pagina della cassa
 ATTESA_UTENTE = 600        # secondi per scrivere password o codice nella finestra
@@ -71,7 +71,8 @@ STATO = {"fase": "fermo", "asin": "", "prossimo": 0.0, "durata": 1.0}   # fermo 
 VISTO: dict[str, dict] = {}      # ultimo controllo di ogni prodotto
 LISTE: dict[str, dict] = {}      # ultima lettura di ogni Lista dei desideri
 CALDI: dict[str, float] = {}     # corsia veloce: prodotto appena tornato e non preso -> fino a quando lo controllo più spesso
-TENTATI: dict[str, int] = {}     # acquisti sfumati di fila, prima di premere il pulsante dell'ordine
+TENTATI: dict[str, tuple[float, float]] = {}     # acquisti sfumati di fila, prima di premere il pulsante dell'ordine: primo e ultimo
+AVVISATI: dict[str, float] = {}     # quando ho scritto l'ultima volta che un prodotto è sfumato
 SCOLLEGATI: set[str] = set()     # paesi in cui, in questa sessione, Amazon non ti riconosce
 ASCOLTA: list = []               # funzioni che ricevono ogni riga del registro
 POPUP = True                     # finestrelle di Windows (l'HUD mostra gli avvisi da sé)
@@ -305,6 +306,15 @@ def salva_password(testo: str) -> None:
     salva_segreto("accesso.bin", testo)
 
 
+def dubbio_password(valore: bool) -> None:
+    """Dopo un nuovo accesso la password salvata potrebbe essere di un altro account: non si usa finché non lo dici tu."""
+    with SERRATURA:
+        conf = leggi()
+        if bool(conf.get("password_dubbia")) != valore:
+            conf["password_dubbia"] = valore
+            salva(conf)
+
+
 def dimentica_password() -> None:
     (DATI / "accesso.bin").unlink(missing_ok=True)
 
@@ -322,6 +332,8 @@ def finestra_password(titolo: str = "Password del tuo account Amazon", spiega: s
     tk.Label(r, text=spiega, justify="left", font=("Bahnschrift", 10)).pack(anchor="w", pady=(2, 10))
     campo = tk.Entry(r, show="•", width=34, font=("Segoe UI", 12))
     campo.pack()
+    chiaro = tk.BooleanVar(r, False)
+    tk.Checkbutton(r, text="Mostra quello che scrivo", variable=chiaro, command=lambda: campo.configure(show="" if chiaro.get() else "•"), font=("Bahnschrift", 10)).pack(anchor="w", pady=(6, 0))
 
     def ok(*_):
         if campo.get().strip():
@@ -582,7 +594,7 @@ def blocco(page) -> str:
     if "validateCaptcha" in url or "/ap/cvf" in url or page.locator(
             "form[action*='validateCaptcha'], #captchacharacters, #auth-captcha-image").count():
         return "captcha"
-    if "/ap/" in url or page.locator("#ap_email:visible, #ap_password:visible, #auth-mfa-otpcode:visible").count():
+    if "/ap/" in url or "/ax/claim" in url or page.locator("#ap_email:visible, #ap_password:visible, #auth-mfa-otpcode:visible").count():
         return "accesso"
     return ""
 
@@ -618,6 +630,8 @@ def resta_connesso(page) -> None:
 
 
 PASSWORD_ERRATA = threading.Event()  # un tentativo sbagliato basta: non insiste, per non far bloccare l'account
+RISPOSTA = {"detto": ""}             # cosa ha scritto Amazon rifiutando la password
+ACCESSI_INCERTI = []                 # tentativi senza una risposta chiara: dopo due mi fermo lo stesso
 
 
 def accedi_da_solo(page) -> bool:
@@ -625,27 +639,75 @@ def accedi_da_solo(page) -> bool:
     veri, qui = [urllib.parse.urlsplit(x)[:2] for x in (BASE, *SITI.values())], urllib.parse.urlsplit(page.url)
     if not password_salvata() or PASSWORD_ERRATA.is_set() or qui[:2] not in veri or not qui.path.startswith("/ap/signin"):
         return False
+    if leggi().get("password_dubbia"):
+        registra("Accesso automatico in attesa: hai fatto un nuovo accesso ad Amazon, dimmi nell'HUD se la password salvata è ancora giusta.")
+        return False
     try:
         campo = page.locator("#ap_password:visible").first
         if not campo.count() or page.locator("#ap_email:visible").count():
             return False
         resta_connesso(page)
+        riquadro = page.locator("#auth-error-message-box:visible").first
+        prima, risposta = riquadro.count(), threading.Event()   # un riquadro già presente prima della risposta non parla di questa password
+        page.on("framenavigated", lambda f: risposta.set() if f == page.main_frame else None)
         campo.fill(_dpapi((DATI / "accesso.bin").read_bytes(), False).decode(), timeout=5000)
         page.locator("#signInSubmit").first.click(timeout=5000, no_wait_after=True)
         fine = time.time() + 15
         while time.time() < fine:
             page.wait_for_timeout(500)
             if not blocco(page):
+                ACCESSI_INCERTI.clear()
                 registra("Amazon ha chiesto la password: accesso automatico riuscito.")
                 return True
-            if page.locator("#auth-error-message-box:visible").count():
-                break
+            if (risposta.is_set() or not prima) and riquadro.count():
+                detto = re.sub(r"\S+@\S+", "…", " ".join(riquadro.inner_text(timeout=1000).split()))[:160]
+                RISPOSTA["detto"] = detto
+                PASSWORD_ERRATA.set()
+                registra(f"Accesso automatico non riuscito: password salvata sbagliata? Non riprovo finché non la salvi di nuovo. Amazon dice: {detto}")
+                return False
         if page.locator("#ap_password:visible").count():
-            PASSWORD_ERRATA.set()
-            registra("Accesso automatico non riuscito: password salvata sbagliata? Non riprovo finché non la salvi di nuovo.")
+            ACCESSI_INCERTI.append(1)
+            if len(ACCESSI_INCERTI) > 1:
+                PASSWORD_ERRATA.set()
+        registra("Accesso automatico non riuscito: Amazon non ha risposto in tempo, o vuole un codice."
+                 + (" Non riprovo finché non salvi di nuovo la password." if PASSWORD_ERRATA.is_set() else ""))
     except (PWError, OSError) as e:
         registra(f"Accesso automatico non riuscito: {type(e).__name__}")
     return False
+
+
+def pagina_verifica(x: str = "") -> str:
+    """La pagina di accesso di Amazon che richiede la password anche se sei già collegato."""
+    casa, spazio = SITI.get(x, BASE), "http://specs.openid.net/auth/2.0"
+    chi = {"openid.identity": spazio + "/identifier_select", "openid.claimed_id": spazio + "/identifier_select", "openid.ns": spazio}
+    return casa + "/ap/signin?" + urllib.parse.urlencode({"openid.pape.max_auth_age": "0", "openid.return_to": casa + "/gp/css/homepage.html", "openid.mode": "checkid_setup",
+                                                          "openid.assoc_handle": {"": "it", "uk": "gb"}.get(x, x) + "flex", **chi})
+
+
+def prova_password(x: str = "") -> tuple[str, str]:
+    """Prova una volta la password salvata su Amazon, senza comprare niente. Restituisce giusta | sbagliata | incerta, e la spiegazione."""
+    with sync_playwright() as pw:
+        ctx = apri_browser(pw)
+        try:
+            page = ctx.pages[0] if ctx.pages else ctx.new_page()
+            page.goto(pagina_verifica(x), wait_until="domcontentloaded", timeout=30000)
+            page.wait_for_timeout(1500)
+            cosa = blocco(page)
+            if cosa == "captcha":
+                return "incerta", "Amazon chiede un CAPTCHA o una verifica: premi Accedi qui sopra e completala tu."
+            if not cosa:
+                return "incerta", "Amazon non ha richiesto la password, quindi non ho potuto provarla."
+            if not page.locator("#ap_password:visible").count() or page.locator("#ap_email:visible").count():
+                return "incerta", "Amazon non mostra il campo della password: chiede l'email o la passkey. Premi Accedi qui sopra ed entra con la password."
+            if accedi_da_solo(page):
+                return "giusta", "Password giusta: Amazon l'ha accettata."
+            if RISPOSTA["detto"] and PASSWORD_ERRATA.is_set():
+                return "sbagliata", f"Password non accettata. Amazon dice: «{RISPOSTA['detto']}»"
+            if blocco(page) == "accesso" and not page.locator("#ap_password:visible").count():
+                return "giusta", "Password accettata, ma Amazon chiede anche un codice o un'altra conferma: quella resta a te."
+            return "incerta", "Amazon non ha dato una risposta chiara: riprova tra qualche minuto."
+        finally:
+            ctx.close()
 
 
 def attendi_utente(page, visibile: bool) -> None:
@@ -958,6 +1020,7 @@ def nel_carrello(page) -> int | None:
 
 
 FINITO = "Esaurito prima di arrivare alla cassa."
+PAGINA_FINITO = re.compile(r"/checkout/(?:.*/)?oos(?:/|$)")   # la pagina di Amazon «Items Out of Stock», uguale in tutte le lingue
 SFUMATO = re.compile(r"non (?:è|sono) più disponibil|esaurit[oiae]\b|no longer available|out of stock|nicht mehr (?:verfügbar|vorrätig)|n['’](?:est|sont) plus disponible"
                      r"|ne sont plus disponibles|en rupture de stock|ya no (?:está|están) disponible|agotad[oa]s?\b|niet (?:meer|langer) (?:beschikbaar|leverbaar)|uitverkocht", re.I)
 NON_IN_VENDITA = re.compile(r"non disponibile|currently unavailable|derzeit nicht verfügbar|actuellement indisponible|no disponible|niet beschikbaar", re.I)
@@ -969,6 +1032,8 @@ def sfumato(page) -> bool:
         if PAGINA_PRODOTTO.search(page.url):
             return bool(NON_IN_VENDITA.search(page.locator("#availability, #outOfStock").first.inner_text(timeout=500)))
         percorso = urllib.parse.urlsplit(page.url).path
+        if PAGINA_FINITO.search(percorso):
+            return True
         return bool(re.search(r"/checkout/|/gp/buy/|/cart", percorso)) and "thankyou" not in percorso and bool(SFUMATO.search(page.locator("body").inner_text(timeout=1000)))
     except PWError:
         return False
@@ -1022,15 +1087,20 @@ def compra(page, conf: dict, p: dict, reale: bool, visibile: bool = False) -> st
         return esito
 
     def finito() -> str:
-        """Sfumato prima dell'ordine: in corsia veloce ci riprovo, ma non all'infinito."""
-        n = TENTATI[p["asin"]] = TENTATI.get(p["asin"], 0) + 1
-        if not reale or not conf.get("corsia") or p.get("di_passaggio") or n >= MAX_TENTATIVI:
+        """Sfumato prima dell'ordine: con la corsia veloce accesa resta attivo e ci riprovo, avvisando solo la prima volta."""
+        if not reale or not conf.get("corsia") or p.get("di_passaggio"):
             return chiudi("sospeso", "sospeso", FINITO + " Niente ordine.")
         with SERRATURA:
             if p["stato"] == "in_corso":
                 p["stato"], p["nota"] = "attivo", ""
             salva(conf)
+        ora = time.time()
+        TENTATI[p["asin"]] = (TENTATI.get(p["asin"], (ora,))[0], ora)
         registra(f"{p['nome'][:60]}: {FINITO} Ci riprovo appena torna.")
+        if ora - AVVISATI.get(p["asin"], 0) > 1800:
+            AVVISATI[p["asin"]] = ora
+            testo = (f"🔁 PELLAZBOT\n{p['nome']}\nÈ tornato, ma è finito prima della cassa. Niente ordine: continuo a provare da solo.\n{indirizzo(p['asin'])}")
+            threading.Thread(target=notifica, args=(testo,), daemon=True).start()   # non fa aspettare il prossimo tentativo
         return "riprova"
 
     def comincia() -> bool:
@@ -1081,7 +1151,7 @@ def compra(page, conf: dict, p: dict, reale: bool, visibile: bool = False) -> st
         fr, b = pulsante_ordine(page)
         if b:
             break
-        if time.time() > guarda:
+        if time.time() > guarda or PAGINA_FINITO.search(urllib.parse.urlsplit(page.url).path):
             guarda = time.time() + 1
             if sfumato(page):
                 return finito()
@@ -1225,6 +1295,7 @@ def controlla(ctx, page, conf: dict, p: dict, modo: str, visibile: bool = False)
     if scrivi:  # nel registro solo i cambiamenti, più una riga ogni dieci minuti
         registra(f"{p['nome'][:60]}: {motivo}")
     if not ok:
+        TENTATI.pop(p["asin"], None)   # se torna ancora, è un ritorno nuovo
         return page, "no"
     if modo == "prova":
         if p.get("nota") != motivo:  # un avviso solo finché la situazione non cambia
@@ -1243,7 +1314,8 @@ def controlla(ctx, page, conf: dict, p: dict, modo: str, visibile: bool = False)
         raise ServeFinestra
     esito = compra(page, conf, p, modo == "reale", visibile)
     if modo == "reale" and p["stato"] == "attivo" and esito != "annullato":  # c'era e non l'ho preso, o mancano dei pezzi
-        scalda(conf, p)
+        if not insiste(conf, p):
+            scalda(conf, p)
     if esito == "da_verificare":  # non chiude quella pagina: il pagamento potrebbe essere ancora in corso
         page = ctx.new_page()
     return page, esito
@@ -1313,11 +1385,20 @@ def scalda(conf: dict, p: dict) -> None:
         CALDI[p["asin"]] = time.time() + conf["corsia"] * 60
 
 
+def insiste(conf: dict, p: dict) -> bool:
+    """Vero se risulta disponibile ma sfuma da più di una corsia veloce intera: ci riprovo ancora, ma con più calma."""
+    primo, ultimo = TENTATI.get(p["asin"], (0, 0))
+    if ultimo and time.time() - ultimo > 5 * RIPROVA_LENTA:
+        TENTATI.pop(p["asin"], None)   # è un ritorno nuovo
+        return False
+    return bool(ultimo) and time.time() - primo > conf.get("corsia", 0) * 60
+
+
 def caldi(conf: dict) -> dict[str, float]:
     """I prodotti nella corsia veloce e fino a quando: i più recenti, al massimo MAX_CALDI."""
     ora = time.time()
     for x in [x for x, fine in list(CALDI.items()) if fine <= ora]:
-        CALDI.pop(x, None), TENTATI.pop(x, None)
+        CALDI.pop(x, None)
     if not CALDI or not conf.get("corsia"):
         return {}
     vivi = {p["asin"] for p in conf["prodotti"] if p["stato"] in ("attivo", "in_corso")}
@@ -1335,6 +1416,8 @@ def seguito(conf: dict, p: dict) -> bool:
 def pausa(conf: dict, p: dict, errori: int) -> int:
     """Secondi tra due controlli dello stesso prodotto. Se Amazon è in difficoltà o limita, rallenta fino a 30 minuti."""
     base = INTERVALLO_PRIORITARIO if p["asin"] in prioritari(conf) or p["asin"] in caldi(conf) else RIPASSO if seguito(conf, p) else max(INTERVALLO_MIN, conf["intervallo"])
+    if insiste(conf, p):
+        base = max(base, RIPROVA_LENTA)
     return max(base, min(1800, base * 2 ** min(errori, 7))) if errori else base
 
 
@@ -1790,9 +1873,11 @@ def chiedi_euro(domanda: str, vuoto: float | None = None) -> float:
             print(f"  {e}")
 
 
-def finestra_accesso(finito, x: str = "") -> None:
-    """Apre Amazon in una finestra visibile, sul sito del paese scelto, finché `finito()` è vero o la chiudi tu."""
-    STATO["fase"] = "password"
+def finestra_accesso(finito, x: str = "") -> bool:
+    """Apre Amazon in una finestra visibile, sul sito del paese scelto, finché `finito()` è vero o la chiudi tu.
+
+    Vero se hai fatto un nuovo accesso: l'account potrebbe essere un altro."""
+    STATO["fase"], dentro, rifatto = "password", set(), False
     try:
         with sync_playwright() as pw:
             ctx = apri_browser(pw, headless=False)
@@ -1808,6 +1893,10 @@ def finestra_accesso(finito, x: str = "") -> None:
                 while ctx.pages and not finito():
                     ctx.pages[0].wait_for_timeout(400)
                     for page in ctx.pages:
+                        if urllib.parse.urlsplit(page.url).path.startswith(("/ap/", "/ax/claim")):
+                            dentro.add(page)
+                        elif page in dentro:  # uscito dalla pagina di accesso
+                            rifatto = True
                         if page.url != visti.get(page):  # spunta «Resta connesso» una volta per pagina: puoi sempre toglierla
                             visti[page] = page.url
                             resta_connesso(page)
@@ -1816,6 +1905,7 @@ def finestra_accesso(finito, x: str = "") -> None:
                 pass
     finally:
         STATO["fase"] = "fermo"
+    return rifatto
 
 
 def accedi() -> None:

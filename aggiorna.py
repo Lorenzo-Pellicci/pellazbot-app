@@ -120,8 +120,18 @@ def apri(pacco: bytes) -> dict[str, bytes]:
 def _scrivi(f: Path, dati: bytes) -> None:
     f.parent.mkdir(parents=True, exist_ok=True)
     tmp = f.with_name(f.name + ".nuovo")
-    tmp.write_bytes(dati)
-    os.replace(tmp, f)
+    for attesa in (0.1, 0.2, 0.4, 0.8, 1.5, 0):   # antivirus e ricerca di Windows aprono per un attimo i file appena scritti
+        try:
+            tmp.write_bytes(dati)
+            return os.replace(tmp, f)
+        except PermissionError:
+            if not attesa:
+                try:
+                    tmp.unlink(missing_ok=True)
+                except OSError:
+                    pass
+                raise
+            time.sleep(attesa)
 
 
 def _rimetti(cartella: Path) -> None:
@@ -134,6 +144,7 @@ def _rimetti(cartella: Path) -> None:
 def installa(cartella: Path, file: dict[str, bytes], sha: str) -> None:
     prima = cartella / "dati" / "precedente"
     shutil.rmtree(prima, ignore_errors=True)
+    file = {n: d for n, d in file.items() if not (cartella / n).exists() or (cartella / n).read_bytes() != d}   # i file già uguali non si toccano
     for nome in file:
         if (cartella / nome).exists():
             _scrivi(prima / nome, (cartella / nome).read_bytes())

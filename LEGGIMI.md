@@ -131,7 +131,8 @@ Quando un prodotto torna disponibile ma finisce prima che il bot riesca a prende
 passa in corsia veloce: per 20 minuti viene controllato ogni 15 secondi circa, prima degli altri. Vale anche se in una lista un articolo rientra nei limiti.
 
 - Durata: 10, 20 o 30 minuti, oppure spenta, in **Impostazioni > Acquisti**. Al massimo 3 prodotti insieme, i più recenti.
-- Se finisce alla cassa, il bot riprova quando torna. Dopo 5 tentativi andati a vuoto lo mette in pausa e ti avvisa.
+- Se finisce prima della cassa, il bot ti avvisa e continua a provare senza metterlo in pausa. Se Amazon lo mostra disponibile per più della
+  durata scelta ma alla cassa risulta sempre finito, i tentativi passano a uno al minuto circa.
 - Se non riconosce la pagina della cassa non riprova: l'ordine potrebbe essere partito.
 
 ## Ordini e storico dei prezzi
@@ -169,6 +170,9 @@ Amazon non scollega l'account, ma alla cassa richiede la password se l'ultima vo
 automatico» la salvi in una finestra di Windows e PELLAZBOT la scrive da solo quando serve, solo nella pagina di accesso di
 Amazon (.it, .de, .fr, .es, .nl e .co.uk). È cifrata da Windows in `dati/accesso.bin` e si apre solo con il tuo utente su questo PC; «Dimentica password» la
 cancella. Se è sbagliata fa un solo tentativo. CAPTCHA e codici restano a te.
+
+Appena la salvi, a bot fermo, PELLAZBOT la prova su Amazon e ti dice se è giusta; puoi rifarlo con «Prova password». Se accedi di nuovo ad Amazon dalle
+Impostazioni ti chiede se l'account è lo stesso: finché non rispondi non usa la password salvata. La passkey non può usarla al posto tuo.
 
 ## Notifiche: Telegram e Discord
 

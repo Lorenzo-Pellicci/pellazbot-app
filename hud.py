@@ -98,7 +98,7 @@ def stato(da: int) -> dict:
         conf = a.leggi()
         return {"avvio": AVVIO, "versione": VERSIONE, "ora": time.time(), **MODO, **a.STATO, "fermando": bool(MODO["modo"]) and a.FERMA.is_set(),
                 "intervallo": max(a.INTERVALLO_MIN, conf["intervallo"]), "spesa_massima": conf["spesa_massima_totale"], "finestra": bool(conf.get("finestra")), "scollegati": sorted(a.SCOLLEGATI),
-                "speso": a.speso(conf), "automatico": a.password_salvata(),
+                "speso": a.speso(conf), "automatico": a.password_salvata(), "esito_password": ESITO_PASSWORD, "password_dubbia": bool(conf.get("password_dubbia")) and a.password_salvata(),
                 "keepa": {**{x: v for x, v in a.conf_keepa().items() if x not in ("visti", "ordini")}, **keepa.STATO,
                           "chiave": a.segreto_salvato("keepa.bin"), "oggi": a.presi_oggi(conf), "ricerche": dict(ricerche.STATO)},
                 "notifiche": stato_canali(), "corsia": conf.get("corsia", 0), "caldi": a.caldi(conf) if MODO["modo"] else {}, "ordini": archivio.versione(a.DATI, conf["prodotti"]),
@@ -270,7 +270,8 @@ def accedi(d: dict) -> None:
         raise ValueError("Paese sconosciuto.")
 
     def lavoro():
-        a.finestra_accesso(lambda: ACCESSO_FATTO.is_set() or a.FERMA.is_set(), x)
+        if a.finestra_accesso(lambda: ACCESSO_FATTO.is_set() or a.FERMA.is_set(), x) and a.password_salvata():
+            a.dubbio_password(True)
         a.SCOLLEGATI.discard(x)
         if ACCESSO_FATTO.is_set():
             with a.SERRATURA:
@@ -287,17 +288,52 @@ def ordine(d: dict) -> None:
         raise ValueError("Ordine non trovato.")
 
 
+ESITO_PASSWORD = {"esito": "", "testo": ""}
+
+
+def verifica_password() -> None:
+    """Prova la password su Amazon, se il bot è fermo: il browser è uno solo."""
+    accessi = a.leggi().get("accessi") or ["it"]
+    x = "" if "it" in accessi else accessi[0]
+
+    def lavoro():
+        a.STATO["fase"] = "verifica"
+        try:
+            esito, testo = a.prova_password(x)
+        except Exception as e:
+            esito, testo = "incerta", f"Non riesco ad aprire Amazon ({type(e).__name__}): riprova tra poco."
+        ESITO_PASSWORD.update(esito=esito, testo=testo)
+        a.registra("Prova della password: " + testo)
+    a.PASSWORD_ERRATA.clear(), a.ACCESSI_INCERTI.clear(), a.RISPOSTA.update(detto="")
+    ESITO_PASSWORD.update(esito="", testo="")
+    esegui("accesso", lavoro)
+
+
 def password(d: dict) -> None:
     """La password si scrive in una finestra di Windows a parte: dall'HUD non passa mai."""
     if d.get("azione") == "dimentica":
         a.dimentica_password()
+        a.dubbio_password(False)
+        ESITO_PASSWORD.update(esito="", testo="")
         a.registra("Accesso automatico spento: password cancellata da questo PC.")
         return
+    if d.get("azione") == "conferma":  # stesso account di prima
+        a.dubbio_password(False)
+        return
+    if d.get("azione") == "prova":
+        if not a.password_salvata():
+            raise ValueError("Prima salva la password.")
+        return verifica_password()
     prima = (a.DATI / "accesso.bin").stat().st_mtime_ns if a.password_salvata() else 0
     subprocess.run([sys.executable, str(Path(a.__file__).resolve()), "--password"], timeout=600, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     if a.password_salvata() and (a.DATI / "accesso.bin").stat().st_mtime_ns != prima:
-        a.PASSWORD_ERRATA.clear()
+        a.PASSWORD_ERRATA.clear(), a.ACCESSI_INCERTI.clear()
+        a.dubbio_password(False)
         a.registra("Accesso automatico acceso: password salvata, cifrata su questo PC.")
+        try:
+            verifica_password()
+        except ValueError:  # sta lavorando: il browser è occupato
+            ESITO_PASSWORD.update(esito="incerta", testo="Salvata, ma non ancora provata: ferma PELLAZBOT e premi «Prova password».")
 
 
 def imposta_keepa(d: dict) -> None:

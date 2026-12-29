@@ -136,7 +136,7 @@ body:not([data-modo=""]) #via{background:var(--fondo);color:var(--testo);border-
 .ordine.annullato :is(.foto,.nome,.totale){opacity:.55} .ordine.annullato .totale{text-decoration:line-through}
 .nome.apribile{cursor:pointer} .nome.apribile:hover{color:var(--azione)} .limiti.caldo,.caldo{color:var(--attento);font-weight:600}
 #d-scheda{width:min(720px,94vw)} #d-scheda .capo{display:grid;grid-template-columns:64px minmax(0,1fr) auto;gap:14px;align-items:start} #d-scheda .capo .foto{width:64px;height:64px} #d-scheda h2{font-size:17px;line-height:1.35;overflow-wrap:anywhere} #d-scheda .capo p{margin:0}
-#d-scheda .numeri{margin:16px 0} #di-versione{color:var(--fioco);font-size:13.5px} #di-versione.attento{color:var(--attento)} #ds-periodo{display:flex;gap:4px;margin-bottom:8px} #ds-periodo button{font-size:13px;padding:4px 10px} #ds-periodo [aria-pressed=true]{background:var(--alto);border-color:var(--fioco)}
+#d-scheda .numeri{margin:16px 0} #da-esito.bene{color:var(--ok)} #da-esito.male{color:var(--male)} #da-esito.attento,#da-stato.attento{color:var(--attento)} #di-versione{color:var(--fioco);font-size:13.5px} #di-versione.attento{color:var(--attento)} #ds-periodo{display:flex;gap:4px;margin-bottom:8px} #ds-periodo button{font-size:13px;padding:4px 10px} #ds-periodo [aria-pressed=true]{background:var(--alto);border-color:var(--fioco)}
 #ds-grafico{position:relative;min-height:60px} #ds-grafico svg{display:block;width:100%;touch-action:pan-y} #ds-grafico text{font:12px var(--ui);fill:var(--fioco);paint-order:stroke;stroke:var(--fondo);stroke-width:5px;stroke-linejoin:round} #ds-grafico .vuoto{padding:34px 10px}
 #ds-dito{position:absolute;pointer-events:none;background:var(--alto);border:1px solid var(--bordo);border-radius:6px;padding:6px 9px;font-size:13px;white-space:nowrap;top:4px} #ds-dito b{display:block;font:600 15px var(--cifre)}
 .legenda{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:13px;color:var(--fioco);margin-top:6px} .legenda i{display:inline-block;width:14px;height:6px;border-radius:2px;margin-right:6px;vertical-align:2px}
@@ -337,6 +337,13 @@ nav,#b-ferma,.breve{display:none}
   <div class="fondo"><button type="button" data-chiudi>Annulla</button><button class="pieno" id="dc-ok"></button></div>
 </form></dialog>
 
+<dialog id="d-conto" aria-labelledby="do-titolo">
+  <h2 id="do-titolo">Hai cambiato account?</h2>
+  <p>Hai fatto un nuovo accesso ad Amazon. La password salvata è ancora quella giusta? Finché non rispondi non la uso.</p>
+  <p class="sbaglio" role="alert"></p>
+  <div class="fondo"><button type="button" id="do-stesso">È lo stesso account</button><button type="button" id="do-nuova" class="pieno">Scrivi la nuova</button></div>
+</dialog>
+
 <dialog id="d-accesso"><form method="dialog">
   <h2>Accedi nella finestra di Amazon</h2>
   <p>Scrivi la password solo lì e spunta «Resta connesso». Controlla anche che indirizzo e pagamento predefiniti siano giusti, che 1-Click sia disattivato e che il carrello sia vuoto.</p>
@@ -358,7 +365,8 @@ nav,#b-ferma,.breve{display:none}
     <p>Amazon richiede la password alla cassa se l'ultima volta è passato troppo tempo. Se la salvi, PELLAZBOT la scrive da solo anche quando non sei al PC.</p>
     <p>Resta cifrata da Windows su questo PC, ma chi usa il tuo utente può far partire acquisti. CAPTCHA e codici via SMS restano a te.</p>
     <p class="sbaglio" role="alert"></p>
-    <div class="fondo"><button type="button" id="da-dimentica">Dimentica password</button><button type="button" id="da-salva">Salva password</button></div>
+    <p id="da-esito" role="status" hidden></p>
+    <div class="fondo"><button type="button" id="da-dimentica">Dimentica password</button><button type="button" id="da-prova">Prova password</button><button type="button" id="da-salva">Salva password</button></div>
   </section>
 
   <section id="di-notifiche"><h3>Notifiche</h3>
@@ -578,7 +586,7 @@ function frase() {
   if (!S.modo && !attivi && S.elenchi.length) return f.replaceChildren(el('b', 'fermo', 'Fermo'), 'Pronto a leggere la tua lista.');
   if (!S.modo && !attivi && caccio()) return f.replaceChildren(el('b', 'fermo', 'Fermo'), 'Pronto a cercare cali di prezzo.');
   if (!S.modo) return f.replaceChildren(el('b', 'fermo', 'Fermo'), attivi ? `${attivi === 1 ? 'Un prodotto pronto' : attivi + ' prodotti pronti'} da controllare.` : 'Nessun prodotto attivo.');
-  const cosa = S.modo === 'accesso' ? 'completa l\'accesso nella finestra aperta' : S.fermando ? (S.fase === 'acquisto' ? 'mi fermo appena finito questo ordine' : 'mi sto fermando')
+  const cosa = S.fase === 'verifica' ? 'provo la password su Amazon' : S.modo === 'accesso' ? 'completa l\'accesso nella finestra aperta' : S.fermando ? (S.fase === 'acquisto' ? 'mi fermo appena finito questo ordine' : 'mi sto fermando')
     : {controllo: 'sto guardando un prodotto', lista: 'sto leggendo la tua lista', acquisto: S.modo === 'cassa' ? 'sono alla cassa' : 'sto comprando', dogana: 'Amazon chiede il codice fiscale per la dogana: scrivilo nella finestra aperta', banca: 'la banca chiede di approvare il pagamento', password: 'Amazon chiede la password: completa la finestra aperta', attesa: 'in attesa del prossimo controllo'}[S.fase] || 'avvio il browser';
   const uno = S.solo.length === 1 && S.prodotti.find(p => p.asin === S.solo[0]);
   f.replaceChildren(el('b', '', NOMI[S.modo]), cosa[0].toUpperCase() + cosa.slice(1) + '.' + (uno ? ` Solo «${uno.nome.slice(0, 40)}${uno.nome.length > 40 ? '…' : ''}».` : S.solo.length ? ` Solo ${S.solo.length} prodotti scelti.` : ''));
@@ -613,7 +621,10 @@ function impostazioni() {
     s.textContent = via ? 'Non collegato: accedi' : nome + (usati.has(x) ? ', in uso' : ''); s.className = via ? 'attento' : '';
     li.lastChild.disabled = !!S.modo; li.lastChild.title = S.modo ? 'Prima ferma PELLAZBOT' : ''; });
   $('#di-account').hidden = $('#di-auto').hidden = remoto; $('#dal-pc').hidden = !remoto;
-  $('#da-stato').textContent = S.automatico ? 'acceso' : 'spento'; $('#da-dimentica').hidden = !S.automatico; $('#da-salva').textContent = S.automatico ? 'Cambia password' : 'Salva password';
+  $('#da-stato').textContent = S.password_dubbia ? 'in attesa: la password è ancora giusta?' : S.automatico ? 'acceso' : 'spento'; $('#da-stato').className = S.password_dubbia ? 'attento' : ''; $('#da-dimentica').hidden = !S.automatico; $('#da-salva').textContent = S.automatico ? 'Cambia password' : 'Salva password';
+  $('#da-prova').hidden = !S.automatico; $('#da-prova').disabled = !!S.modo; $('#da-prova').title = S.modo ? 'Prima ferma PELLAZBOT' : '';
+  const E = S.fase === 'verifica' ? {esito: '', testo: 'Provo la password su Amazon…'} : S.esito_password || {}, es = $('#da-esito');
+  es.hidden = !E.testo; if (es.textContent !== (E.testo || '')) es.textContent = E.testo || ''; es.className = {giusta: 'bene', sbagliata: 'male', incerta: 'attento'}[E.esito] || '';
   $('#di-limiti').textContent = `Spesa massima ${euro(S.spesa_massima)}, un controllo ogni ${S.intervallo} secondi.`;
   if (!$('#di-finestra').disabled) $('#di-finestra').checked = S.finestra;
   const V = S.versione, vp = $('#di-versione'); vp.hidden = !V;
@@ -697,7 +708,7 @@ function disegna() {
   $('#barra').style.width = (S.spesa_massima ? Math.min(100, S.speso / S.spesa_massima * 100) : 0) + '%';
   ritmo(); caccia(); impostazioni(); elenchi(); lista(); ordini(); passi();
   const acc = $('#d-accesso');
-  if (S.modo === 'accesso' && !acc.open) acc.showModal(); else if (S.modo !== 'accesso' && acc.open) acc.close();
+  const finestra = S.modo === 'accesso' && S.fase !== 'verifica'; if (finestra && !acc.open) acc.showModal(); else if (!finestra && acc.open) acc.close(); conto();
 }
 
 function eventi(nuovi, primo) {
@@ -805,6 +816,18 @@ $('#di-guida').onclick = () => { $('#d-impostazioni').close(); apriPassi(); };
 $('#di-finestra').onchange = async ev => { const c = ev.currentTarget; c.disabled = true; errore('#di-acquisti', '');
   try { await manda('impostazioni', {finestra: c.checked}); } catch (x) { errore('#di-acquisti', x.message); } c.disabled = false; c.checked = S.finestra; };
 async function password(b, azione, dire) { b.disabled = true; errore('#di-auto', dire); try { await manda('password', {azione}); errore('#di-auto', ''); } catch (x) { errore('#di-auto', x.message); } b.disabled = false; }
+let contoChiesto = false;
+function conto() {   // dopo un nuovo accesso, una volta sola: poi resta scritto in Impostazioni
+  const d = $('#d-conto');
+  if (!S.password_dubbia) { contoChiesto = false; if (d.open) d.close(); return; }
+  if (contoChiesto || remoto || S.fase === 'password' || $('#d-accesso').open) return;
+  contoChiesto = true; $('#d-conto .sbaglio').textContent = ''; d.showModal();
+}
+async function rispondi(azione, dire) { const bb = $('#d-conto').querySelectorAll('button'), e = $('#d-conto .sbaglio'); bb.forEach(b => b.disabled = true); e.textContent = dire;
+  try { await manda('password', {azione}); e.textContent = ''; } catch (x) { e.textContent = x.message; } bb.forEach(b => b.disabled = false); }
+$('#do-stesso').onclick = () => rispondi('conferma', '');
+$('#do-nuova').onclick = () => rispondi('salva', 'Scrivila nella finestra di Windows che si apre.');
+$('#da-prova').onclick = ev => password(ev.currentTarget, 'prova', '');
 $('#da-dimentica').onclick = ev => password(ev.currentTarget, 'dimentica', '');
 $('#da-salva').onclick = ev => password(ev.currentTarget, 'salva', 'Scrivila nella finestra di Windows che si apre.');
 $('#b-keepa').onclick = () => { if (!S) return; const k = S.keepa;
