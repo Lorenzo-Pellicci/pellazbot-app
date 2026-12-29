@@ -656,6 +656,7 @@ def main() -> None:
             print(f"\n  Non riuscito. {e}\n")
             sys.exit(1)
         return
+    aggiorna.certificati_validi()
     url = f"http://127.0.0.1:{PORTA}/"
     serratura = socket.socket()
     try:

@@ -10,7 +10,10 @@ import json
 import os
 import re
 import shutil
+import ssl
+import subprocess
 import time
+import urllib.error
 import urllib.request
 import zipfile
 from pathlib import Path
@@ -23,9 +26,46 @@ AMMESSI = re.compile(r"(programma/)?[A-Za-z0-9_-]+\.(py|pyw|html|cmd|md|png|ico)
 SERVONO = {"acquisti.py", "hud.py", "hud.html", "keepa.py", "ricerche.py", "storico.py", "aggiorna.py", "programma/PELLAZBOT.pyw", "programma/pellazbot.ico"}
 
 
+def contesto() -> ssl.SSLContext:
+    """I controlli di sempre, ma senza i certificati scaduti rimasti in Windows: Python si ferma su quelli anche quando il sito ne manda uno valido."""
+    c = ssl.create_default_context()
+    validi = [der for der, d in zip(c.get_ca_certs(binary_form=True), c.get_ca_certs()) if ssl.cert_time_to_seconds(d["notAfter"]) > time.time()]
+    if not validi or len(validi) == len(c.get_ca_certs()):
+        return c
+    nuovo = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)   # verifica sito e nome, come quello predefinito
+    nuovo.verify_flags = c.verify_flags
+    nuovo.load_verify_locations(cadata=b"".join(validi))
+    return nuovo
+
+
+def certificati_validi() -> None:
+    """Vale per tutti i collegamenti del programma: aggiornamenti, Telegram, Discord, cambio, Keepa."""
+    try:
+        urllib.request.install_opener(urllib.request.build_opener(urllib.request.HTTPSHandler(context=contesto())))
+    except (OSError, ValueError):
+        pass   # resta il comportamento normale
+
+
+def _con_windows(url: str, attesa: int, intestazioni: dict) -> bytes:
+    """Il curl di Windows verifica i certificati con Windows stesso, che scarica da solo quelli mancanti."""
+    curl = Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32" / "curl.exe"
+    r = subprocess.run([str(curl), "--fail", "--silent", "--show-error", "--proto", "=https", "--max-time", str(attesa), "--max-filesize", str(PESO_MASSIMO),
+                        *(x for k, v in intestazioni.items() for x in ("--header", f"{k}: {v}")), url],
+                       capture_output=True, timeout=attesa + 10, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    if r.returncode:
+        raise OSError(r.stderr.decode("utf-8", "replace").strip()[:200] or "collegamento non riuscito")
+    return r.stdout
+
+
 def _scarica(url: str, attesa: int, **intestazioni) -> bytes:
-    with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "aggiornamento", **intestazioni}), timeout=attesa) as r:
-        dati = r.read(PESO_MASSIMO + 1)
+    intestazioni = {"User-Agent": "aggiornamento", **intestazioni}
+    try:
+        with urllib.request.urlopen(urllib.request.Request(url, headers=intestazioni), timeout=attesa, context=contesto()) as r:
+            dati = r.read(PESO_MASSIMO + 1)
+    except urllib.error.URLError as e:
+        if not isinstance(e.reason, ssl.SSLCertVerificationError):
+            raise
+        dati = _con_windows(url, attesa, intestazioni)
     if len(dati) > PESO_MASSIMO:
         raise ValueError("file troppo grande")
     return dati
@@ -121,7 +161,7 @@ def prova(cartella: Path) -> bool:
             installa(cartella, apri(_scarica(ZIP + sha, 30)), sha)
         _esito(cartella, "")
         return bool(sha)
-    except (OSError, ValueError, zipfile.BadZipFile) as e:
+    except (OSError, ValueError, subprocess.SubprocessError, zipfile.BadZipFile) as e:
         _esito(cartella, str(e)[:200] or type(e).__name__)
         return False
 

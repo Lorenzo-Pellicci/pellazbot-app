@@ -9,8 +9,8 @@ scarica da solo Python e ciò che manca, senza toccare il resto del PC. Se Windo
 informazioni» > «Esegui comunque». **Non passare mai ad altri la tua cartella `dati`.**
 
 Gli aggiornamenti si installano da soli quando spegni e riapri PELLAZBOT. In fondo a **Impostazioni** vedi la versione e, se qualcosa non è
-andato, il motivo. Se quella riga manca hai una copia vecchia: spegni PELLAZBOT, scarica di nuovo lo ZIP, estrailo in una cartella nuova, copiaci
-dentro la tua cartella `dati` e apri `Avvia.cmd`.
+andato, il motivo. Se quella riga manca hai una copia vecchia: spegni PELLAZBOT, scarica di nuovo lo ZIP, estrailo e copia tutto
+il suo contenuto nella cartella che usi già, sostituendo i file. La tua cartella `dati` non viene toccata.
 
 ## Come si usa
 

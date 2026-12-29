@@ -114,7 +114,7 @@ class Programma:
         try:
             if aggiorna.nuova(CARTELLA):
                 u.PostMessageW(self.h, NUOVO, 0, 0)
-        except (OSError, ValueError):
+        except (OSError, ValueError, subprocess.SubprocessError):
             pass
 
     def avvia_motore(self) -> None:
