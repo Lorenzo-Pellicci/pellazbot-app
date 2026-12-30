@@ -294,9 +294,10 @@ nav,#b-ferma,.breve{display:none}
     <label class="campo">Spedizione massima, €<input name="spedizione_max" inputmode="decimal" autocomplete="off"></label>
   </div>
   <div class="due">
-    <label class="campo">Pezzi, al massimo<select name="quantita"><option>1<option>2<option>3<option>4<option>5</select></label>
+    <label class="campo">Pezzi, al massimo<select name="quantita"><option>1<option>2<option>3<option>4<option>5<option value="0">Finché ce n'è</select></label>
     <label class="campo">Venditore<select name="regola"><option value="">Solo Amazon<option value="anche">Amazon e questi…<option value="nomi">Solo questi…<option value="*">Chiunque</select></label>
   </div>
+  <p id="dp-fine" hidden></p>
   <p id="dp-singoli" hidden>I prezzi li scrivi dopo, con il pulsante <b>Prezzi</b> della lista. Un articolo senza prezzo non viene mai comprato.</p>
   <label class="campo" id="dp-acquisti">Acquisti da questa lista, al massimo (vuoto = nessun limite)<input name="acquisti_max" inputmode="numeric" autocomplete="off"></label>
   <label class="campo" id="dp-nomi">Nomi dei venditori, separati da virgola<input name="nomi" autocomplete="off"></label>
@@ -503,7 +504,7 @@ function scheda(p, l) {
   if (!tel) { nome.classList.add('apribile'); nome.setAttribute('role', 'button'); nome.tabIndex = 0; nome.title = 'Vedi lo storico dei prezzi'; nome.onclick = () => apriScheda(p.asin); nome.onkeydown = ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); apriScheda(p.asin); } }; }
   testo.append(nome); if (tel) testo.append(el('span', 'esito', l.testo)); testo.append(el('span', 'esito' + (tel ? ' breve' : ''), breve));
   const e = S.elenchi.find(x => x.id === p.elenco), come = !tel && e && e.limiti.spedizione_max === p.spedizione_max && String(e.limiti.venditori) === String(p.venditori);   // uguali alla lista: sono già scritti lì
-  const altro = [p.quantita > 1 && (p.presi ? `ordinati ${p.presi} su ${p.quantita}` : p.quantita + ' pezzi'), !come && venditori(p.venditori), !come && 'spedizione max ' + euro(p.spedizione_max), p.keepa && (p.keepa.simili ? 'articoli simili circa ' : 'di solito ') + euro(p.keepa.media),
+  const altro = [p.senza_fine ? (p.presi ? `ordinati ${p.presi}, ` : '') + 'finché ce n\'è' : p.quantita > 1 && (p.presi ? `ordinati ${p.presi} su ${p.quantita}` : p.quantita + ' pezzi'), !come && venditori(p.venditori), !come && 'spedizione max ' + euro(p.spedizione_max), p.keepa && (p.keepa.simili ? 'articoli simili circa ' : 'di solito ') + euro(p.keepa.media),
     p.stato === 'attivo' && S.prioritari.includes(p.asin) && 'ogni ' + durata(S.ritmo_prioritario), p.stato === 'attivo' && v && 'visto alle ' + new Date(v.ora * 1000).toLocaleTimeString('it-IT', {hour: '2-digit', minute: '2-digit'})].filter(Boolean).join(' · ');
   if (altro) testo.append(el('span', 'limiti', altro));
   if (caldo(p)) testo.append(el('div', 'nota caldo', `Corsia veloce: ancora ${caldo(p)} min`));
@@ -785,10 +786,15 @@ function apriProdotto(p, e) {
   tipo.onchange = () => { const c = !p && tipo.value === 'calo', s = !p && tipo.value === 'singoli'; $('#dp-calo').hidden = !c; $('#dp-euro').hidden = c || s; $('#dp-singoli').hidden = !s; };
   const link = $('#d-prodotto textarea'); link.oninput = () => { const l = /wishlist/i.test(link.value), o = tipo.querySelector('[value=singoli]'); $('#dp-acquisti').hidden = !l; o.hidden = o.disabled = !l; if (!l && tipo.selectedIndex < 0 || !l && tipo.value === 'singoli') { tipo.value = 'euro'; tipo.onchange(); } };
   sel.onchange = () => { $('#dp-nomi').hidden = !conNomi(sel.value); };
-  apri('#d-prodotto', {link: e ? `https://www.amazon.${dominio(paese(e.id))}/hz/wishlist/ls/${e.id.split('.')[0]}` : '', tipo: e && e.limiti.singoli ? 'singoli' : e && e.limiti.calo ? 'calo' : 'euro', acquisti_max: e ? e.acquisti_max || '' : '1', calo: e && e.limiti.calo || '50', prezzo_max: v && v.prezzo_max ? cifra(v.prezzo_max) : '', spedizione_max: v ? cifra(v.spedizione_max) : '0', quantita: String(v ? v.quantita : 1), regola, nomi: conNomi(regola) ? v.venditori.slice(regola === 'anche' ? 1 : 0).join(', ') : ''},
+  apri('#d-prodotto', {link: e ? `https://www.amazon.${dominio(paese(e.id))}/hz/wishlist/ls/${e.id.split('.')[0]}` : '', tipo: e && e.limiti.singoli ? 'singoli' : e && e.limiti.calo ? 'calo' : 'euro', acquisti_max: e ? e.acquisti_max || '' : '1', calo: e && e.limiti.calo || '50', prezzo_max: v && v.prezzo_max ? cifra(v.prezzo_max) : '', spedizione_max: v ? cifra(v.spedizione_max) : '0', quantita: v && v.senza_fine ? '0' : String(v ? v.quantita : 1), regola, nomi: conNomi(regola) ? v.venditori.slice(regola === 'anche' ? 1 : 0).join(', ') : ''},
     async d => { if (conNomi(d.regola) && !d.nomi.trim()) throw new Error('Scrivi almeno un venditore.');
       const r = await manda('prodotto', {azione: p ? 'modifica' : 'aggiungi', asin: p?.asin, link: d.link, acquisti_max: d.acquisti_max, singoli: !p && d.tipo === 'singoli', calo: !p && d.tipo === 'calo' ? d.calo || '-' : '', prezzo_max: d.prezzo_max, spedizione_max: d.spedizione_max, quantita: d.quantita, venditori: d.regola === 'nomi' ? d.nomi : d.regola === 'anche' ? 'Amazon, ' + d.nomi : d.regola});
       if (r.saltati) avvisa(`Aggiunti ${r.aggiunti} prodotti, saltati ${r.saltati}: già in lista o link non riconosciuti.`); });
+  const pezzi = $('#d-prodotto select[name=quantita]'), pm = $('#d-prodotto [name=prezzo_max]'), vai = pezzi.querySelector('[value="0"]');
+  pm.oninput = pezzi.onchange = () => { const lista = !!e || /wishlist/i.test(link.value), x = parseFloat(pm.value.replace(/\./g, '').replace(',', '.')), resto = Math.max(0, S.spesa_massima - S.speso), n = x > 0 ? Math.floor(resto / x) : 0;
+    vai.hidden = vai.disabled = lista; if (lista && pezzi.selectedIndex < 0) pezzi.value = '1';
+    $('#dp-fine').hidden = pezzi.value !== '0'; $('#dp-fine').textContent = `Compra a ogni ritorno, fino a 5 pezzi per ordine, e si ferma solo alla spesa massima totale: restano ${euro(resto)}` + (n ? `, cioè anche ${n} ${n === 1 ? 'pezzo' : 'pezzi'}.` : '.'); };
+  const altro = link.oninput; link.oninput = () => { altro(); pezzi.onchange(); };
   sel.onchange(); tipo.onchange(); link.oninput();
 }
 function chiedi({titolo, testo, ok, fai}) {

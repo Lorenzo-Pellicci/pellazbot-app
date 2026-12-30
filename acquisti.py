@@ -43,6 +43,7 @@ INTERVALLO_MAX = 86400
 INTERVALLO_PRIORITARIO = 15
 MAX_PRIORITARI = 2
 MAX_CALDI = 3              # prodotti insieme nella corsia veloce, oltre ai prioritari
+PEZZI_ORDINE = 5           # pezzi al massimo in un solo ordine
 RIPROVA_LENTA = 60         # finita la corsia veloce, secondi tra due tentativi su un prodotto che risulta disponibile ma sfuma sempre
 PAUSA_TRA_PRODOTTI = 2     # secondi tra un controllo e il successivo, qualunque sia il prodotto
 ATTESA_CASSA = 45          # secondi per riconoscere la pagina della cassa
@@ -574,6 +575,8 @@ def lista_chiusa(conf: dict, p: dict) -> bool:
 
 
 def mancanti(p: dict) -> int:
+    if p.get("senza_fine"):   # «finché ce n'è»: sempre altri cinque, si ferma alla spesa massima
+        return PEZZI_ORDINE
     return max(0, p.get("quantita", 1) - p.get("presi", 0))
 
 
@@ -1117,7 +1120,13 @@ def compra(page, conf: dict, p: dict, reale: bool, visibile: bool = False) -> st
             return True
 
     partenza, ordine = time.time(), 0
-    chiesti = mancanti(p)
+    chiesti, ancora = mancanti(p), bool(p.get("senza_fine") or p.get("presi"))   # ancora: un altro ordine uguale è quello che vuoi
+    if p.get("senza_fine"):
+        costo = VISTO.get(p["asin"], {}).get("prezzo") or p["prezzo_max"]
+        chiesti = min(chiesti, int((conf["spesa_massima_totale"] - speso(conf) + 0.001) // costo))
+        if chiesti < 1:
+            return chiudi("sospeso", "sospeso", f"Ho raggiunto la spesa massima totale di {euro(conf['spesa_massima_totale'])}"
+                          + (f", dopo {p['presi']} pezzi" if p.get("presi") else "") + ". Per continuare alzala e riattiva il prodotto.")
     pezzi = imposta_quantita(page, chiesti) if chiesti else 0
     if not pezzi:
         return chiudi("sospeso", "sospeso", "Non riesco a scegliere la quantità: niente ordine." if chiesti else "Hai già ordinato tutti i pezzi richiesti: niente ordine.")
@@ -1146,7 +1155,7 @@ def compra(page, conf: dict, p: dict, reale: bool, visibile: bool = False) -> st
         page.wait_for_timeout(100)
         if confermato(page):
             return chiudi("acquistato", "acquistato", "Amazon ha confermato l'ordine subito (1-Click attivo?). Controlla «I miei ordini».")
-        if doppione(page):
+        if doppione(page) and not ancora:
             return chiudi("sospeso", "doppione", DOPPIONE)
         fr, b = pulsante_ordine(page)
         if b:
@@ -1205,11 +1214,21 @@ def compra(page, conf: dict, p: dict, reale: bool, visibile: bool = False) -> st
         salva(conf)
     registra(f"Premo il pulsante dell'ordine dopo {secondi()}, totale {euro(tot)}.")
     inizio, avvisato, chiesto, bloccata = time.time(), False, False, 0.0
+    ripetuto = doppione(page)   # vero quando ho già confermato ad Amazon che voglio un altro ordine uguale: lo faccio una volta sola
     b.click(no_wait_after=True)
     ordine = storico.nuovo_ordine(DATI, asin=p["asin"], nome=p["nome"], foto=p.get("foto", ""), pezzi=pezzi, totale=tot, secondi=round(inizio - partenza, 1), esito="in_corso")
     while time.time() < inizio + ATTESA_CONFERMA:
         page.wait_for_timeout(300)
-        if doppione(page):
+        if ancora and not ripetuto and doppione(page) and time.time() < inizio + 20:
+            fr, b = pulsante_ordine(page)
+            if not b:
+                continue
+            if totale_stabile(fr, paese(p["asin"]) == "uk") == tot:
+                ripetuto = True
+                registra("Amazon segnala un ordine uguale recente: confermo, ne vuoi più di uno.")
+                b.click(no_wait_after=True)
+                continue
+        if doppione(page) and not ripetuto:
             p["totale"] = 0  # questo secondo ordine non è partito
             if e:
                 e["ordini"] -= 1
@@ -1219,12 +1238,13 @@ def compra(page, conf: dict, p: dict, reale: bool, visibile: bool = False) -> st
                           "finché non lo paghi: completalo da «I miei ordini». Non riprovo da solo.")
         if confermato(page):
             with SERRATURA:
-                p["presi"], resta = p.get("presi", 0) + pezzi, mancanti(p) - pezzi
+                sempre = bool(p.get("senza_fine"))
+                p["presi"], resta = p.get("presi", 0) + pezzi, 1 if sempre else mancanti(p) - pezzi
                 if resta > 0:  # il prossimo ordine parte da zero, ma questo resta nella spesa
                     p["gia_speso"], p["totale"] = round(p.get("gia_speso", 0) + tot, 2), 0
-            quanti = "ORDINATO" if p.get("quantita", 1) == 1 else f"ORDINATI {p['presi']} pezzi su {p['quantita']}"
+            quanti = f"ORDINATI {pezzi} pezzi, {p['presi']} in tutto," if sempre else "ORDINATO" if p.get("quantita", 1) == 1 else f"ORDINATI {p['presi']} pezzi su {p['quantita']}"
             return chiudi("attivo" if resta > 0 else "acquistato", "acquistato", f"{quanti} per {euro(tot)}. Controlla «I miei ordini»."
-                          + (f" Continuo a cercare {'l’ultimo' if resta == 1 else f'gli altri {resta}'}." if resta > 0 else ""))
+                          + (" Continuo finché ce n'è." if sempre else f" Continuo a cercare {'l’ultimo' if resta == 1 else f'gli altri {resta}'}." if resta > 0 else ""))
         dalla_banca = banca(page)
         STATO["fase"] = "banca" if dalla_banca else "acquisto"
         if dalla_banca == "bloccata":
@@ -1838,7 +1858,7 @@ def prezzi_elenco(codice_lista: str, prezzi: dict[str, float]) -> None:
         salva(conf)
 
 
-def nuovo_prodotto(link: str, pmax: float, quantita: int, sped: float, venditori: str, calo: int = 0) -> dict:
+def nuovo_prodotto(link: str, pmax: float, quantita: int, sped: float, venditori: str, calo: int = 0, senza_fine: bool = False) -> dict:
     """Aggiunge un prodotto alla lista. ValueError, con la spiegazione, se qualcosa non va."""
     asin = codice(link)
     if not asin:
@@ -1850,7 +1870,7 @@ def nuovo_prodotto(link: str, pmax: float, quantita: int, sped: float, venditori
         conf = leggi()
         if any(p["asin"] == asin for p in conf["prodotti"]):
             raise ValueError("È già nella lista.")
-        p = {"asin": asin, "nome": nome, "foto": "", **regole, "stato": "attivo", "nota": ""}
+        p = {"asin": asin, "nome": nome, "foto": "", **regole, "stato": "attivo", "nota": "", **({"senza_fine": True} if senza_fine else {})}
         conf["prodotti"].append(p)
         salva(conf)
     return p

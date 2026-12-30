@@ -153,7 +153,8 @@ def aggiungi(d: dict) -> dict:
     q, calo = str(d.get("quantita", "1")), str(d.get("calo") or "0").strip().rstrip("%")
     if not calo.isdigit():
         raise ValueError("Scrivi il calo in percentuale, per esempio 50.")
-    singoli = d.get("singoli") is True
+    singoli, senza = d.get("singoli") is True, q == "0"   # zero pezzi = finché ce n'è
+    q = str(a.PEZZI_ORDINE) if senza else q
     valori = (0.0 if int(calo) or singoli else a.importo(d.get("prezzo_max", "")), int(q) if q.isdigit() else 0,
               a.importo(d.get("spedizione_max") or "0"), str(d.get("venditori", "")), int(calo))
     quanti = str(d.get("acquisti_max") or "0").strip()
@@ -168,10 +169,12 @@ def aggiungi(d: dict) -> dict:
     for x in link or [""]:
         try:
             if lista := a.codice_elenco(x):
+                if senza:
+                    raise ValueError("«Finché ce n'è» vale solo per i singoli prodotti, non per una lista intera.")
                 a.collega_elenco(lista, a.limiti(*valori, singoli=singoli), int(quanti))
                 elenchi += 1
             else:
-                a.nuovo_prodotto(x, *valori)
+                a.nuovo_prodotto(x, *valori, senza_fine=senza)
             aggiunti += 1
         except ValueError as e:
             saltati.append(str(e))
@@ -231,15 +234,20 @@ def prodotto(d: dict) -> dict | None:
             pmax, sped, q = a.importo(d.get("prezzo_max", "")), a.importo(d.get("spedizione_max") or "0"), str(d.get("quantita", ""))
             if pmax <= 0:
                 raise ValueError("Il prezzo massimo deve essere maggiore di zero.")
+            senza = q == "0"
+            q = str(a.PEZZI_ORDINE) if senza else q
             if not q.isdigit() or not 1 <= int(q) <= 5:
                 raise ValueError("Quantità da 1 a 5.")
-            if p["stato"] not in a.ORDINATI and int(q) <= p.get("presi", 0):
+            if not senza and p["stato"] not in a.ORDINATI and int(q) <= p.get("presi", 0):
                 raise ValueError(f"Ne hai già ordinati {p['presi']}: scegli un numero più alto, oppure rimuovi il prodotto.")
             if pmax != p["prezzo_max"]:  # un massimo scritto a mano sostituisce il calo in percentuale
                 p.pop("calo", None)
                 p.pop("base", None)
                 if p.get("elenco"):
                     p["proprio"] = True  # resta anche se cambiano i limiti della lista
+            p.pop("senza_fine", None)
+            if senza:
+                p["senza_fine"] = True
             p.update(prezzo_max=pmax, spedizione_max=sped, quantita=int(q), venditori=a.regola_venditori(str(d.get("venditori", ""))))
         else:
             raise ValueError("Azione sconosciuta.")

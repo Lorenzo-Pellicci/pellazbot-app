@@ -34,7 +34,9 @@ Se resta acceso a lungo, un avviso dice quando ce n'è una: spegnilo e riaprilo.
    del negozio dalla pagina del prodotto: deve essere identico.
    **Pezzi, al massimo**: se ne chiedi 5 e Amazon ne offre uno, compra quello e continua a cercare gli altri. Sono ordini separati: la
    spedizione può ripetersi, e se c'è un limite per cliente Amazon può annullare quelli dopo il primo. Se Amazon segnala un ordine
-   uguale a uno recente, il bot si ferma e ti avvisa.
+   uguale a uno recente, il bot si ferma e ti avvisa, a meno che non stia comprando i pezzi successivi che hai chiesto: allora conferma.
+   **Finché ce n'è**: compra a ogni ritorno, fino a 5 pezzi per ordine, e si ferma solo alla **spesa massima totale**. Regolala prima.
+   Se la banca rifiuta, se la conferma non arriva o se Amazon non lo lascia ordinare, si ferma comunque.
 3. Scegli la modalità e premi **Avvia**. Per farne partire solo alcuni, a bot fermo premi ▶ sulle loro righe e poi **Avvia i 3 scelti**:
    gli altri prodotti, le liste e i cali di prezzo restano fermi. Per tornare a tutti: **Togli la scelta**, poi **Avvia**.
    - **Prova**: controlla e avvisa soltanto.
