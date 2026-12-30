@@ -97,7 +97,7 @@ def stato(da: int) -> dict:
     with a.SERRATURA:
         conf = a.leggi()
         return {"avvio": AVVIO, "versione": VERSIONE, "ora": time.time(), **MODO, **a.STATO, "fermando": bool(MODO["modo"]) and a.FERMA.is_set(),
-                "intervallo": max(a.INTERVALLO_MIN, conf["intervallo"]), "spesa_massima": conf["spesa_massima_totale"], "finestra": bool(conf.get("finestra")), "scollegati": sorted(a.SCOLLEGATI),
+                "intervallo": max(a.INTERVALLO_MIN, conf["intervallo"]), "spesa_massima": conf["spesa_massima_totale"], "finestra": bool(conf.get("finestra")), "oltre_rifiuto": bool(conf.get("oltre_rifiuto")), "scollegati": sorted(a.SCOLLEGATI),
                 "speso": a.speso(conf), "automatico": a.password_salvata(), "esito_password": ESITO_PASSWORD, "password_dubbia": bool(conf.get("password_dubbia")) and a.password_salvata(),
                 "keepa": {**{x: v for x, v in a.conf_keepa().items() if x not in ("visti", "ordini")}, **keepa.STATO,
                           "chiave": a.segreto_salvato("keepa.bin"), "oggi": a.presi_oggi(conf), "ricerche": dict(ricerche.STATO)},
@@ -266,7 +266,7 @@ def impostazioni(d: dict) -> None:
             if str(d["corsia"]) not in ("0", "10", "20", "30"):
                 raise ValueError("La corsia veloce dura 10, 20 o 30 minuti.")
             conf["corsia"] = int(d["corsia"])
-        for x in ("finestra", "guidato"):
+        for x in ("finestra", "guidato", "oltre_rifiuto"):
             if isinstance(d.get(x), bool):
                 conf[x] = d[x]
         a.salva(conf)

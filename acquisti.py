@@ -1084,7 +1084,7 @@ def compra(page, conf: dict, p: dict, reale: bool, visibile: bool = False) -> st
         if esito in ("acquistato", "non_pagato") or reale and (esito == "doppione" or esito == "sospeso" and not p.get("di_passaggio")):
             notifica(f"{dict(acquistato='✅', non_pagato='❌').get(esito, '⏸️')} PELLAZBOT\n{p['nome']}\n{msg}"
                      + ("\nL'ho messo in pausa." if esito == "sospeso" else "") + f"\n{indirizzo(p['asin'])}")
-        if esito in ("sospeso", "da_verificare", "non_pagato"):
+        if esito in ("sospeso", "da_verificare", "non_pagato") and stato != "attivo":
             diagnosi(page)
         avvisa(f"{p['nome']}\n\n{msg}")
         return esito
@@ -1234,10 +1234,18 @@ def compra(page, conf: dict, p: dict, reale: bool, visibile: bool = False) -> st
                 e["ordini"] -= 1
             return chiudi("sospeso", "doppione", DOPPIONE)
         if rifiutato(page):
+            resta = 1 if p.get("senza_fine") else mancanti(p) - pezzi
+            if conf.get("oltre_rifiuto") and resta > 0:   # l'ordine esiste e lo paghi tu con calma: intanto cerco gli altri pezzi
+                with SERRATURA:
+                    TENTATI.pop(p["asin"], None)
+                    p["presi"], p["gia_speso"], p["totale"] = p.get("presi", 0) + pezzi, round(p.get("gia_speso", 0) + tot, 2), 0
+                return chiudi("attivo", "non_pagato", f"PAGAMENTO RIFIUTATO dalla banca ({euro(tot)}). Amazon ha creato l'ordine ma non lo spedisce "
+                              "finché non lo paghi: completalo da «I miei ordini». Intanto continuo a cercare altri pezzi.")
             return chiudi("non_pagato", "non_pagato", f"PAGAMENTO RIFIUTATO dalla banca ({euro(tot)}). Amazon ha creato l'ordine ma non lo spedisce "
                           "finché non lo paghi: completalo da «I miei ordini». Non riprovo da solo.")
         if confermato(page):
             with SERRATURA:
+                TENTATI.pop(p["asin"], None)
                 sempre = bool(p.get("senza_fine"))
                 p["presi"], resta = p.get("presi", 0) + pezzi, 1 if sempre else mancanti(p) - pezzi
                 if resta > 0:  # il prossimo ordine parte da zero, ma questo resta nella spesa
@@ -1715,10 +1723,14 @@ def _monitora(modo: str, solo: tuple = ()) -> str:
                         registra("Fermato.")
                         return ""
                     continue
-                ultimi[p["asin"]], esito = time.time(), "errore"
+                ultimi[p["asin"]], esito, presi = time.time(), "errore", p.get("presi", 0)
                 try:
                     try:
                         page, esito = controlla(ctx, page, conf, p, modo)
+                        while (modo == "reale" and esito in ("acquistato", "non_pagato") and p["stato"] == "attivo" and not FERMA.is_set()
+                               and any(q is p for q in conf["prodotti"])):  # preso, e ne vuoi ancora: riprovo subito
+                            ultimi[p["asin"]], esito = time.time(), "errore"
+                            page, esito = controlla(ctx, page, conf, p, modo)
                         errori = 0
                         if esito == "ospite" and not paese(p["asin"]):
                             return "non risulti più collegato ad Amazon"
@@ -1730,6 +1742,8 @@ def _monitora(modo: str, solo: tuple = ()) -> str:
                         if not con_finestra(pw, conf, p, modo, e):
                             return "Amazon chiedeva la password o una verifica e non è stata completata"
                         esito = "finestra"
+                        if p["stato"] == "attivo" and p.get("presi", 0) > presi:
+                            ultimi.pop(p["asin"], None)  # preso nella finestra, e ne vuoi ancora
                         ctx = apri_browser(pw)
                         page = ctx.pages[0] if ctx.pages else ctx.new_page()
                     except LookupError as e:

@@ -385,6 +385,7 @@ nav,#b-ferma,.breve{display:none}
     <div class="voce"><span id="di-limiti"></span><button type="button" id="di-modifica">Modifica</button></div>
     <label class="voce"><span>Corsia veloce: quando un prodotto torna e non riesco a prenderlo, lo controllo ogni 15 secondi</span><select id="di-corsia"><option value="0">Spenta<option value="10">per 10 minuti<option value="20">per 20 minuti<option value="30">per 30 minuti</select></label>
     <label class="spunta"><input type="checkbox" id="di-finestra"><span>Mostra la finestra durante gli acquisti. Serve se la banca vuole un'approvazione: ogni acquisto parte qualche secondo più tardi.</span></label>
+    <label class="spunta"><input type="checkbox" id="di-rifiuto"><span>Continua anche se la banca rifiuta. Quando vuoi più pezzi, l'ordine non pagato resta da completare su Amazon e intanto ne cerco altri, fino alla spesa massima.</span></label>
     <p class="sbaglio" role="alert"></p>
   </section>
   <section><div class="voce"><span>Guida ai primi passi</span><button type="button" id="di-guida">Apri</button></div><p id="di-versione"></p></section>
@@ -628,6 +629,7 @@ function impostazioni() {
   es.hidden = !E.testo; if (es.textContent !== (E.testo || '')) es.textContent = E.testo || ''; es.className = {giusta: 'bene', sbagliata: 'male', incerta: 'attento'}[E.esito] || '';
   $('#di-limiti').textContent = `Spesa massima ${euro(S.spesa_massima)}, un controllo ogni ${S.intervallo} secondi.`;
   if (!$('#di-finestra').disabled) $('#di-finestra').checked = S.finestra;
+  if (!$('#di-rifiuto').disabled) $('#di-rifiuto').checked = !!S.oltre_rifiuto;
   const V = S.versione, vp = $('#di-versione'); vp.hidden = !V;
   if (V) { const quando = V.cercato ? new Date(V.cercato * 1000).toLocaleString('it-IT', {day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'}) : '';
     vp.className = V.errore ? 'attento' : ''; vp.textContent = V.sviluppo ? 'Copia di sviluppo: non si aggiorna da sola.' : V.errore ? `Aggiornamento non riuscito il ${quando}: ${V.errore}. Riprovo alla prossima accensione.` : `Versione ${V.codice || 'iniziale'}${quando ? ', aggiornamenti cercati il ' + quando : ''}.`; }
@@ -821,6 +823,8 @@ $('#di-corsia').onchange = async ev => { errore('#di-acquisti', ''); const c = e
 $('#di-guida').onclick = () => { $('#d-impostazioni').close(); apriPassi(); };
 $('#di-finestra').onchange = async ev => { const c = ev.currentTarget; c.disabled = true; errore('#di-acquisti', '');
   try { await manda('impostazioni', {finestra: c.checked}); } catch (x) { errore('#di-acquisti', x.message); } c.disabled = false; c.checked = S.finestra; };
+$('#di-rifiuto').onchange = async ev => { const c = ev.currentTarget; c.disabled = true; errore('#di-acquisti', '');
+  try { await manda('impostazioni', {oltre_rifiuto: c.checked}); } catch (x) { errore('#di-acquisti', x.message); } c.disabled = false; c.checked = !!S.oltre_rifiuto; };
 async function password(b, azione, dire) { b.disabled = true; errore('#di-auto', dire); try { await manda('password', {azione}); errore('#di-auto', ''); } catch (x) { errore('#di-auto', x.message); } b.disabled = false; }
 let contoChiesto = false;
 function conto() {   // dopo un nuovo accesso, una volta sola: poi resta scritto in Impostazioni
